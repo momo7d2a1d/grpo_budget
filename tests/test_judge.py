@@ -152,10 +152,12 @@ def test_isolated_judge_maps_sandbox_outcomes():
     judge = IsolatedJudge(runner=runner)
     res = judge.judge("code", [], ["assert f(1) == 1"])
     assert (res.status, res.reward, res.error_code, res.elapsed_ms) == ("passed", 1.0, None, 12.5)
+    assert res.detail is None
     for status, reward in (("failed", 0.0), ("timeout", 0.0), ("infra_error", None)):
         runner.outcome = SandboxOutcome(status, "x", "d", 5.0)
         res = judge.judge("code", [], [])
         assert res.status == status and res.reward == reward
+        assert res.detail == "d"
 
 
 # ---------------------------------------------------------------------------

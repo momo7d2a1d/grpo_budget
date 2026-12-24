@@ -718,7 +718,7 @@ def run_training(
             if res.status == "infra_error":
                 # 文档 05 节：infra_error 不算模型失败，停止该批更新并排查；成本已发生
                 raise RuntimeError(
-                    f"第 {step} 步判题出现 infra_error（{res.error_code}）：按文档停止该批更新并排查"
+                    f"第 {step} 步判题出现 infra_error（{res.error_code}：{res.detail}）：按文档停止该批更新并排查"
                 )
             rec.update(
                 status=res.status, reward=float(res.reward),

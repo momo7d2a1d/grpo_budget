@@ -131,3 +131,9 @@ def test_subprocess_sandbox_capabilities_shape(monkeypatch):
     caps = sb.subprocess_sandbox_capabilities()
     assert set(caps) == {"unshare_network", "setpriv_drop_user", "timeout_binary", "root"}
     assert caps["unshare_network"] is False
+
+
+def test_pick_runner_python_falls_back_to_sys_executable(monkeypatch):
+    # 没有系统 /usr/bin/python3 时退回当前解释器
+    monkeypatch.setattr(sb.os.path, "exists", lambda path: False)
+    assert sb._pick_runner_python() == sb.sys.executable

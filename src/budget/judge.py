@@ -76,12 +76,14 @@ class JudgeResult:
         reward:     passed=1.0；failed/timeout/truncated=0.0；infra_error=None（无奖励）
         error_code: 可定位的错误码；passed 时为 None
         elapsed_ms: 判题耗时（模拟为确定值，真实为实测）
+        detail:     简短说明（断言文本、异常信息、容器/子进程错误等），排查用；可为 None
     """
 
     status: str
     reward: float | None
     error_code: str | None
     elapsed_ms: float
+    detail: str | None = None
 
 
 class MockJudge:
@@ -206,6 +208,7 @@ class IsolatedJudge:
             reward=REWARD_BY_STATUS[outcome.status],
             error_code=outcome.error_code,
             elapsed_ms=outcome.elapsed_ms,
+            detail=outcome.detail,
         )
 
 

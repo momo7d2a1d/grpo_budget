@@ -234,6 +234,20 @@ def subprocess_sandbox_capabilities() -> dict[str, bool]:
     }
 
 
+def _pick_runner_python() -> str:
+    """判题子进程用哪个解释器。
+
+    优先系统 /usr/bin/python3（world-executable，降权到 nobody 后仍能运行）；
+    没有时退回 sys.executable（注意：若它在 /root 下，nobody 会读不到——云端 AutoDL 的
+    conda python 就是这种情况，所以必须优先用系统 python）。
+    runner 只用标准库，任何 python3 都行。
+    """
+    for cand in ("/usr/bin/python3", "/usr/local/bin/python3"):
+        if os.path.exists(cand) and os.access(cand, os.X_OK):
+            return cand
+    return sys.executable
+
+
 def run_isolated_subprocess(
     code: str,
     test_imports: Sequence[str],
@@ -280,7 +294,7 @@ def run_isolated_subprocess(
                 cmd += ["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups"]
         if has_timeout:
             cmd += ["timeout", "-k", "1", str(exec_timeout_s)]
-        cmd += [sys.executable, str(work / "sandbox_runner.py")]
+        cmd += [_pick_runner_python(), str(work / "sandbox_runner.py")]
 
         env = {
             "PATH": os.environ.get("PATH", ""),
@@ -300,15 +314,22 @@ def run_isolated_subprocess(
             kwargs["user"] = 65534
             kwargs["group"] = 65534
 
-        def _limits() -> None:  # preexec_fn：内存 / CPU 上限
-            import resource
-
-            mem = memory_mb * 1024 * 1024
-            resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
-            cpu = int(exec_timeout_s) + 1
-            resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
-
+        # 先在父进程导入 resource：降权后的子进程里再 import 会读不到 /root 下的标准库，
+        # 导致 preexec_fn 抛异常（"Exception occurred in preexec_fn"）。fork 后直接用已加载的模块。
+        resource_mod = None
         if is_linux:
+            try:
+                import resource as resource_mod
+            except ImportError:
+                resource_mod = None
+
+        def _limits() -> None:  # preexec_fn：内存 / CPU 上限（用父进程已导入的 resource）
+            mem = memory_mb * 1024 * 1024
+            resource_mod.setrlimit(resource_mod.RLIMIT_AS, (mem, mem))
+            cpu = int(exec_timeout_s) + 1
+            resource_mod.setrlimit(resource_mod.RLIMIT_CPU, (cpu, cpu + 1))
+
+        if resource_mod is not None:
             kwargs["preexec_fn"] = _limits
 
         try:

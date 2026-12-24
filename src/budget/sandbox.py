@@ -286,12 +286,16 @@ def run_isolated_subprocess(
         has_timeout = is_linux and bool(shutil.which("timeout"))
         has_setpriv = is_linux and bool(shutil.which("setpriv"))
 
+        is_root = hasattr(os, "geteuid") and os.geteuid() == 0
         cmd: list[str] = []
         if unshare:
             cmd += ["unshare", "-n"]
-            if has_setpriv:
-                # 先 unshare（需要 root），再降权给 nobody
-                cmd += ["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups"]
+        dropped_via_setpriv = False
+        if has_setpriv and is_root:
+            # 用 setpriv 降权到 nobody（AutoDL 容器里 subprocess 的 user=/setuid 路径
+            # 对 /root 下可执行文件会 EACCES，setpriv 与 su 的降权路径正常）
+            cmd += ["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups"]
+            dropped_via_setpriv = True
         if has_timeout:
             cmd += ["timeout", "-k", "1", str(exec_timeout_s)]
         cmd += [_pick_runner_python(), str(work / "sandbox_runner.py")]
@@ -309,8 +313,8 @@ def run_isolated_subprocess(
             "cwd": str(work),
             "env": env,
         }
-        # 降权：没走 unshare+setpriv 时，用 subprocess 的 user/group（需要 root）
-        if (not unshare) and hasattr(os, "geteuid") and os.geteuid() == 0:
+        # 没有 setpriv 时的兜底降权：subprocess 的 user/group（需要 root）
+        if (not dropped_via_setpriv) and (not unshare) and is_root:
             kwargs["user"] = 65534
             kwargs["group"] = 65534
 

@@ -4,7 +4,7 @@
 - prepare  (M2 已实现) 获取 MBPP、划分去重、提取签名、分离题面与判题文件
 - simulate (M4 已实现) 无 GPU 模拟闭环：选题 -> 补采 -> 判题 -> 记账
 - diagnose (M4 已实现) 对运行目录做统计诊断（目前支持模拟运行）
-- pilot    (阶段 1) 10 题预实验：只测生成、判题与成本，不更新权重
+- pilot    (S1-2 已实现) 10 题预实验：dry-run 检查 / 真实生成落盘（--execute 需 GPU）
 - judge    (阶段 1) 对运行目录批量判题（mock / isolated 后端）
 - train    (阶段 2) 单卡 GRPO 训练
 
@@ -20,6 +20,7 @@ import sys
 from budget import __version__
 from budget.data import cmd_prepare
 from budget.eval import cmd_diagnose
+from budget.pilot import cmd_pilot
 from budget.simulate import cmd_simulate
 
 # 子命令「尚未实现」的统一退出码；2 留给 argparse 的参数错误
@@ -62,15 +63,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/sim）")
     p.set_defaults(handler=cmd_diagnose)
 
-    # ---- pilot（阶段 1）：文档 06 节 ----
-    p = sub.add_parser("pilot", help="10 题预实验：只测生成、判题与成本（阶段 1 实现）")
+    # ---- pilot（S1-2 已实现）：文档 06 节 ----
+    p = sub.add_parser("pilot", help="10 题预实验：只测生成、判题与成本（--execute 需 GPU）")
     p.add_argument("--tasks", type=int, default=10, help="参与预实验的题数（默认 10）")
     p.add_argument("--run-id", default=None, help="运行编号；--execute 时必填")
+    p.add_argument("--model-dir", default=None, help="Qwen3.5-2B 权重目录；--execute 时必填")
+    p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/real）")
     # 必须二选一：--dry-run 只检查，--execute 才真实运行
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="只输出题号、预算和环境检查")
     mode.add_argument("--execute", action="store_true", help="真实运行并写入独立目录")
-    p.set_defaults(handler=lambda _args: _not_implemented("pilot", "阶段 1"))
+    p.set_defaults(handler=cmd_pilot)
 
     # ---- judge（阶段 1）：文档 05 节 ----
     p = sub.add_parser("judge", help="对运行目录中的生成结果批量判题（阶段 1 实现）")

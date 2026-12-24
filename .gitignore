@@ -13,6 +13,7 @@ venv/
 # 运行产物：权重、原始生成、日志、缓存不入库（文档 03 节）
 runs/**/checkpoints/
 runs/**/raw/
+runs/real/
 *.log
 *.parquet
 

@@ -33,8 +33,8 @@ python -m pip install -e ".[dev]"
 | `python -m budget --help` | 子命令一览 | 可用 |
 | `python -m pytest -q` | 离线测试 | 可用 |
 | `python -m budget prepare --dataset mbpp --config sanitized --seed 1224` | 获取数据、划分去重、分离题面与判题 | 可用 |
-| `python -m budget simulate --seed 1224 --blocks 2` | 模拟闭环：选题、补采、判题、记账 | M4 |
-| `python -m budget diagnose --run-id <id>` | 运行诊断 | M4 起 |
+| `python -m budget simulate --seed 1224 --blocks 2` | 模拟闭环：选题、补采、判题、记账 | 可用 |
+| `python -m budget diagnose --run-id <id>` | 运行诊断（目前支持模拟运行） | 可用 |
 | `python -m budget pilot --tasks 10 --dry-run` / `--execute --run-id pilot10` | 10 题预实验 | 阶段 1 |
 | `python -m budget judge --run-id pilot10 --backend isolated` | 批量判题 | 阶段 1 |
 | `python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17` | 单卡训练 | 阶段 2 |
@@ -58,6 +58,25 @@ python -m pip install -e ".[dev]"
 当前结果：原始 7/257/43/120 → 可用 train 119、validation 42、test 257；
 排除 9 条（7 条示例 + 569、625 两条跨集合重复）；复核清单 10 条（8 对近似题 + 2 组同集合重复）。
 
+## 模拟运行（runs/sim/）
+
+不加载模型、不出网、不需要 GPU 的模拟闭环（mock 生成 + mock 判题 + A/B 策略 + 记账）：
+
+```bash
+python -m budget simulate --seed 1224 --blocks 2   # 默认写到 runs/sim/s1224-b2/
+python -m budget diagnose --run-id s1224-b2
+```
+
+- 模拟世界由 `(seed, 标签 tag)` 决定，完全确定性；默认 tag `mock-v779` 让 seed 1224 的两块正好覆盖
+  两条手算路径：块 1 补采（757 旧 1/4 → 首批 0/4 → 追加 1/4 = 1/8），块 2 全错换题（→ 796 2/4）。
+- 每次运行写 4 个文件：`config.json`（解析后的参数）、`manifest.json`（题池/预算/账目）、
+  `events.jsonl`（每份样本一行：attempt_id、访问编号、策略版本、候选题、旧历史、决策原因、组长、
+  奖励、生成长度、耗时、错误码；按 attempt_id 去重）、`metrics.csv`（每块一行）。
+- 账目口径：本次账只算预算块（blocks × 8 份）；首轮历史（119 题 × 4 份 = 476 份探针）是共享起点，
+  单列在 manifest 的 `budget.history_bootstrap_samples`，不计入。
+- 账目不平（attempt_id 重复、每块不是 8 份、组长与份数对不上、状态与奖励矛盾）或参数非法时，
+  返回非零退出码并在 stderr 说明原因。
+
 ## 目录结构
 
 ```text
@@ -69,14 +88,15 @@ grpo_budget/
 │   ├── __main__.py         命令分发（python -m budget）
 │   ├── config.py           TOML 配置加载与严格校验
 │   ├── data.py             获取、划分、签名、题面与判题分离（M2）
-│   ├── policy.py           选题 A 与追加 B 的纯函数（M3 已实现）
-│   ├── rollout.py          生成器：模拟 + 真实（M4 / 阶段 1）
-│   ├── judge.py            判题后端：模拟 + 隔离（M4 / 阶段 1）
+│   ├── policy.py           选题 A 与追加 B 的纯函数（M3）
+│   ├── rollout.py          生成器：MockRollout 已实现；真实接 Qwen3.5-2B（阶段 1）
+│   ├── judge.py            判题：MockJudge 已实现；隔离判题（阶段 1）
+│   ├── simulate.py         模拟闭环：选题/补采/记账/落盘 + simulate 命令（M4）
 │   ├── trainer.py          优势、损失、更新、恢复（阶段 2）
-│   └── eval.py             独立评测与指标聚合（阶段 1 起）
+│   └── eval.py             聚合指标与 diagnose 命令（M4 已实现模拟运行诊断）
 ├── data/                   数据产物：manifest.json、prompts/、tests/、exclusions.csv、review.jsonl、raw/
 ├── tests/                  确定性样例与离线测试
-└── runs/                   运行记录按编号落盘（不入库）
+└── runs/                   运行记录：模拟在 runs/sim/<run-id>/，真实运行以后在 runs/real/
 ```
 
 ## 里程碑
@@ -84,7 +104,7 @@ grpo_budget/
 - [x] M1 项目骨架：可安装、`--help`、配置加载、占位子命令、离线测试
 - [x] M2 数据：`prepare`，三组 ID 与重复族无交叉
 - [x] M3 决策：A/B 纯函数 + 两条手算路径
-- [ ] M4 模拟闭环：`simulate` 可复现、预算守恒、账目可审计
+- [x] M4 模拟闭环：`simulate` 可复现、预算守恒、账目可审计
 - [ ] 阶段 1：接入 Qwen3.5-2B 与隔离判题，10 题预实验
 - [ ] 阶段 2：固定 GRPO 训练器与 20 步试训
 - [ ] 阶段 3：E0–E6 对照实验

@@ -1,0 +1,3 @@
+block,path,first_task,first_select_reason,first_batch_passes,append_decision,append_passes,second_task,second_select_reason,second_passes,group_len,samples,total_passes
+1,append,757,exploit_tie_random,0,all_wrong_previous_success,1,,,,8,8,1
+2,switch,757,exploit_higher_score,0,all_wrong_again,,796,exploit_higher_score,2,4+4,8,2

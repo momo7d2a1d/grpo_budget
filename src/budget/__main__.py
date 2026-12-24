@@ -2,8 +2,8 @@
 
 子命令与实现里程碑：
 - prepare  (M2 已实现) 获取 MBPP、划分去重、提取签名、分离题面与判题文件
-- simulate (M4)    无 GPU 模拟闭环：选题 -> 补采 -> 判题 -> 记账
-- diagnose (M4 起) 对运行目录做统计诊断（先支持模拟运行）
+- simulate (M4 已实现) 无 GPU 模拟闭环：选题 -> 补采 -> 判题 -> 记账
+- diagnose (M4 已实现) 对运行目录做统计诊断（目前支持模拟运行）
 - pilot    (阶段 1) 10 题预实验：只测生成、判题与成本，不更新权重
 - judge    (阶段 1) 对运行目录批量判题（mock / isolated 后端）
 - train    (阶段 2) 单卡 GRPO 训练
@@ -19,6 +19,8 @@ import sys
 
 from budget import __version__
 from budget.data import cmd_prepare
+from budget.eval import cmd_diagnose
+from budget.simulate import cmd_simulate
 
 # 子命令「尚未实现」的统一退出码；2 留给 argparse 的参数错误
 EXIT_NOT_IMPLEMENTED = 3
@@ -46,16 +48,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, default=1224, help="打乱训练题的种子（默认 1224）")
     p.set_defaults(handler=cmd_prepare)
 
-    # ---- simulate（M4）：文档 07 节 ----
-    p = sub.add_parser("simulate", help="模拟闭环：选题、补采、判题、记账（M4 实现）")
+    # ---- simulate（M4 已实现）：文档 07、12 节 ----
+    p = sub.add_parser("simulate", help="模拟闭环：选题、补采、判题、记账（无 GPU）")
     p.add_argument("--seed", type=int, default=1224, help="模拟随机种子（默认 1224）")
     p.add_argument("--blocks", type=int, default=2, help="模拟的预算块数（默认 2）")
-    p.set_defaults(handler=lambda _args: _not_implemented("simulate", "M4"))
+    p.add_argument("--run-id", default=None, help="运行编号（默认 s<seed>-b<blocks>）")
+    p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/sim）")
+    p.set_defaults(handler=cmd_simulate)
 
-    # ---- diagnose（M4 起）：文档 06 节 ----
-    p = sub.add_parser("diagnose", help="对运行目录做统计诊断（M4 起支持模拟运行）")
-    p.add_argument("--run-id", required=True, help="运行编号（对应 runs/<run-id>/）")
-    p.set_defaults(handler=lambda _args: _not_implemented("diagnose", "M4"))
+    # ---- diagnose（M4 已实现）：文档 06 节 ----
+    p = sub.add_parser("diagnose", help="对运行目录做统计诊断（目前支持模拟运行）")
+    p.add_argument("--run-id", required=True, help="运行编号（对应 runs/sim/<run-id>/）")
+    p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/sim）")
+    p.set_defaults(handler=cmd_diagnose)
 
     # ---- pilot（阶段 1）：文档 06 节 ----
     p = sub.add_parser("pilot", help="10 题预实验：只测生成、判题与成本（阶段 1 实现）")

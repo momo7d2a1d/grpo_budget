@@ -50,8 +50,6 @@ def test_version_prints_version(capsys):
 @pytest.mark.parametrize(
     "argv",
     [
-        ["simulate", "--seed", "1224", "--blocks", "2"],
-        ["diagnose", "--run-id", "x"],
         ["pilot", "--tasks", "10", "--dry-run"],
         ["judge", "--run-id", "x", "--backend", "isolated"],
         ["train", "--arm", "E1", "--run-id", "smoke17"],
@@ -67,6 +65,18 @@ def test_prepare_rejects_unknown_dataset(capsys):
     # prepare 已实现：未知数据集应打印失败原因并返回 1（而不是抛栈或返回 0）
     assert main(["prepare", "--dataset", "humaneval"]) == 1
     assert "未知数据集" in capsys.readouterr().err
+
+
+def test_simulate_rejects_invalid_blocks(tmp_path, capsys):
+    # simulate 已实现：非法参数（blocks < 1）返回非零退出码并说明原因
+    assert main(["simulate", "--seed", "1224", "--blocks", "0", "--out-root", str(tmp_path)]) == 1
+    assert "失败" in capsys.readouterr().err
+
+
+def test_diagnose_missing_run_returns_nonzero(tmp_path, capsys):
+    # diagnose 已实现：运行目录不存在时返回非零退出码
+    assert main(["diagnose", "--run-id", "no-such-run", "--out-root", str(tmp_path)]) == 1
+    assert "找不到" in capsys.readouterr().err
 
 
 def test_pilot_requires_a_mode():

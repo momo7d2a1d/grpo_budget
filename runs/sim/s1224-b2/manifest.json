@@ -1,0 +1,28 @@
+{
+  "format": "grpo_budget.run.manifest/1",
+  "run_type": "simulate",
+  "kind": "sim",
+  "seed": 1224,
+  "blocks": 2,
+  "strategy_version": "ab-v1",
+  "pool": {
+    "source": "data/prompts/train.jsonl",
+    "size": 119
+  },
+  "budget": {
+    "samples_per_block": 8,
+    "samples_in_ledger": 16,
+    "history_bootstrap_samples": 476,
+    "history_bootstrap_in_ledger": false
+  },
+  "ledger_balanced": true,
+  "counts": {
+    "events": 16,
+    "metrics": 2
+  },
+  "files": {
+    "config": "config.json",
+    "events": "events.jsonl",
+    "metrics": "metrics.csv"
+  }
+}

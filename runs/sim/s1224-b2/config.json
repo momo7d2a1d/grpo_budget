@@ -1,0 +1,12 @@
+{
+  "command": "simulate",
+  "seed": 1224,
+  "blocks": 2,
+  "mode": "cumulative",
+  "explore_rate": 0.2,
+  "strategy_version": "ab-v1",
+  "mock_tag": "mock-v779",
+  "candidates_per_block": 4,
+  "samples_per_block": 8,
+  "max_new_tokens": 384
+}

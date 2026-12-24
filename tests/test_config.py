@@ -46,6 +46,13 @@ def test_train_config_loads_with_documented_defaults():
     assert cfg["learning_rate"] == 1e-6
     assert cfg["max_grad_norm"] == 1.0
     assert cfg["micro_batch_size"] == 1
+    # 阶段 2 新增：采样参数 / 上限 / 检查点间隔 / 文本主干目标层
+    assert cfg["temperature"] == 0.8 and cfg["top_p"] == 0.95 and cfg["top_k"] == 20
+    assert cfg["enable_thinking"] is False
+    assert cfg["max_blocks"] == 60 and cfg["checkpoint_every"] == 5
+    targets = set(cfg["lora_target_modules"])
+    assert {"q_proj", "k_proj", "v_proj", "o_proj"} <= targets
+    assert {"in_proj_qkv", "in_proj_z", "out_proj"} <= targets
 
 
 def test_eval_config_loads_with_documented_defaults():

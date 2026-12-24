@@ -27,8 +27,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -194,3 +196,152 @@ def run_isolated(
             "infra_error", "sandbox_bad_result", f"runner 返回未知状态 {status!r}", elapsed,
         )
     return SandboxOutcome(status, result.get("error_code"), result.get("detail"), elapsed)
+
+
+# ---------------------------------------------------------------------------
+# 云端训练用的受限子进程版（阶段 2；AutoDL 容器里开不了嵌套 Docker）
+# ---------------------------------------------------------------------------
+
+# unshare 可用性缓存（None = 还没检测过）；单元测试可 monkeypatch 成 False
+_UNSHARE_AVAILABLE: bool | None = None
+
+
+def _unshare_available() -> bool:
+    """检查能否用 `unshare -n` 给子进程断网（需要内核 / 容器允许）。"""
+    global _UNSHARE_AVAILABLE
+    if _UNSHARE_AVAILABLE is None:
+        ok = False
+        if sys.platform.startswith("linux") and shutil.which("unshare"):
+            try:
+                ok = (
+                    subprocess.run(["unshare", "-n", "true"], capture_output=True, timeout=10).returncode
+                    == 0
+                )
+            except Exception:
+                ok = False
+        _UNSHARE_AVAILABLE = ok
+    return _UNSHARE_AVAILABLE
+
+
+def subprocess_sandbox_capabilities() -> dict[str, bool]:
+    """受限子进程判题器在本机的隔离能力（打印 / 记录用）。"""
+    is_linux = sys.platform.startswith("linux")
+    return {
+        "unshare_network": _unshare_available(),
+        "setpriv_drop_user": is_linux and bool(shutil.which("setpriv")),
+        "timeout_binary": is_linux and bool(shutil.which("timeout")),
+        "root": (not hasattr(os, "geteuid")) or os.geteuid() == 0,
+    }
+
+
+def run_isolated_subprocess(
+    code: str,
+    test_imports: Sequence[str],
+    test_list: Sequence[str],
+    *,
+    image: str | None = None,          # 与 run_isolated 接口对齐（子进程版不用镜像）
+    exec_timeout_s: float = EXEC_TIMEOUT_S,
+    container_timeout_s: float = CONTAINER_TIMEOUT_S,
+    memory_mb: int = 256,
+) -> SandboxOutcome:
+    """用「受限子进程」执行一份候选（云端训练时的判题后端；与 Docker 版同一套 runner）。
+
+    隔离等级低于 Docker，但在「专用、可销毁」的租卡容器里是可用的折中：
+    - 复用同一个 sandbox_runner.py，在一次性临时目录里跑（工作目录与文件可被 nobody 读）；
+    - 降权到 nobody（65534）：能 unshare 时用 setpriv 链式降权，否则用 subprocess 的 user/group；
+    - resource.setrlimit：地址空间 memory_mb、CPU exec_timeout_s+1；
+    - Linux 下用 coreutils 的 timeout 包住执行（退出码 124 → timeout 状态）；
+    - 断网：能 `unshare -n` 就加在最前面，不能就如实退化（能力见 subprocess_sandbox_capabilities）。
+    """
+    start = time.perf_counter()
+    work = Path(tempfile.mkdtemp(prefix="grpo_sb_"))
+    try:
+        payload = {"code": code, "test_imports": list(test_imports), "test_list": list(test_list)}
+        (work / "input.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        shutil.copyfile(_RUNNER_SRC, work / "sandbox_runner.py")
+        # 让降权后的 nobody 也能读（目录可进入、文件可读）
+        try:
+            os.chmod(work, 0o755)
+            os.chmod(work / "input.json", 0o644)
+            os.chmod(work / "sandbox_runner.py", 0o644)
+        except OSError:
+            pass
+
+        is_linux = sys.platform.startswith("linux")
+        unshare = _unshare_available()
+        has_timeout = is_linux and bool(shutil.which("timeout"))
+        has_setpriv = is_linux and bool(shutil.which("setpriv"))
+
+        cmd: list[str] = []
+        if unshare:
+            cmd += ["unshare", "-n"]
+            if has_setpriv:
+                # 先 unshare（需要 root），再降权给 nobody
+                cmd += ["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups"]
+        if has_timeout:
+            cmd += ["timeout", "-k", "1", str(exec_timeout_s)]
+        cmd += [sys.executable, str(work / "sandbox_runner.py")]
+
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "HOME": str(work),
+        }
+        kwargs: dict[str, Any] = {
+            "capture_output": True,
+            "text": True,
+            "timeout": container_timeout_s,
+            "cwd": str(work),
+            "env": env,
+        }
+        # 降权：没走 unshare+setpriv 时，用 subprocess 的 user/group（需要 root）
+        if (not unshare) and hasattr(os, "geteuid") and os.geteuid() == 0:
+            kwargs["user"] = 65534
+            kwargs["group"] = 65534
+
+        def _limits() -> None:  # preexec_fn：内存 / CPU 上限
+            import resource
+
+            mem = memory_mb * 1024 * 1024
+            resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
+            cpu = int(exec_timeout_s) + 1
+            resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
+
+        if is_linux:
+            kwargs["preexec_fn"] = _limits
+
+        try:
+            proc = subprocess.run(cmd, **kwargs)
+        except subprocess.TimeoutExpired:
+            return SandboxOutcome(
+                "infra_error", "process_timeout",
+                f"子进程超时（>{container_timeout_s}s）：启动/调度失败", _elapsed_ms(start),
+            )
+        except FileNotFoundError:
+            return SandboxOutcome(
+                "infra_error", "sandbox_missing", "找不到 python / timeout 可执行文件", _elapsed_ms(start),
+            )
+
+        elapsed = _elapsed_ms(start)
+        if proc.returncode == 124:
+            return SandboxOutcome("timeout", "timeout", f"代码执行超过 {exec_timeout_s} 秒", elapsed)
+        result = _parse_last_json(proc.stdout)
+        if result is None:
+            if proc.returncode is not None and proc.returncode < 0:
+                return SandboxOutcome(
+                    "failed", "process_killed", f"子进程被信号杀死（{proc.returncode}）", elapsed,
+                )
+            detail = (proc.stderr or proc.stdout or "").strip()[-300:]
+            return SandboxOutcome(
+                "infra_error", "sandbox_no_result",
+                f"子进程退出码 {proc.returncode}：{detail}", elapsed,
+            )
+        status = result.get("status")
+        if status not in ("passed", "failed"):
+            return SandboxOutcome(
+                "infra_error", "sandbox_bad_result", f"runner 返回未知状态 {status!r}", elapsed,
+            )
+        return SandboxOutcome(status, result.get("error_code"), result.get("detail"), elapsed)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

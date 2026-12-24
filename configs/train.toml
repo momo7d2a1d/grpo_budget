@@ -1,30 +1,42 @@
-# 单卡训练配置（文档 08、09 节）。
-# 目标是 24 GB 单卡；以下为「待试验的保守起点」，不承诺某张卡必然容纳。
+# 单卡训练配置（文档 08、09 节；阶段 2 的 E1 基线）。
+# 目标是 24 GB 单卡（实测 32 GB 4080 SUPER 亦可）；以下为「待试验的保守起点」，不承诺某张卡必然容纳。
 
 model_id = "Qwen/Qwen3.5-2B"
-# 一次更新收集 2 个预算块，共 16 份
+# 固定的模型提交版本（与 configs/pilot.toml 一致）
+model_revision = "a134f7aed769e9f4ad1e2a10ee1d5ebc62c3d67c"
+# 一次更新收集 2 个预算块，共 16 份（E1：每块 2 道独立题 × 每題 4 份）
 blocks_per_update = 2
 samples_per_block = 8
-# 组内优势：A_i = (r_i - m) / (s + 1e-6)；s 为 0 时整组优势置零
+# 组内优势：A_i = (r_i - m) / (s + 1e-6)；s 为总体标准差；s 为 0 时整组优势置零
 advantage_eps = 1e-6
 # 裁剪系数与 KL 系数（首版 KL=0，每批更新一次）
 clip_eps = 0.2
 kl_coef = 0.0
+# 采样参数：与预实验一致（纯文本、关思考、温度 0.8、top-p 0.95、top-k 20、最多 384 新 token）
+enable_thinking = false
+temperature = 0.8
+top_p = 0.95
+top_k = 20
+max_new_tokens = 384
 # LoRA：r=8、alpha=16、dropout=0，BF16，冻结基座与视觉部分。
-# 注意：已核实 Qwen3.5-2B 为混合架构，24 层中仅 6 层有 q_proj/v_proj，
-# 另外 18 层是 linear_attn（in_proj_qkv/in_proj_z/out_proj 等）；
-# 阶段 2 开工时先打印实际模块名，再定最终的目标层。
+# 目标层覆盖文本主干（已核实 Qwen3.5-2B 的模块名）：
+#   6 层全注意力 self_attn 的 q/k/v/o_proj
+#   18 层线性注意力 linear_attn 的 in_proj_qkv / in_proj_z / in_proj_a / in_proj_b / out_proj
+# 启动时会打印实际命中的模块名，并断言不含视觉塔（visual）与 mtp。
 lora_r = 8
 lora_alpha = 16
 lora_dropout = 0.0
-lora_target_modules = ["q_proj", "v_proj"]
+lora_target_modules = ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj_qkv", "in_proj_z", "in_proj_a", "in_proj_b", "out_proj"]
 # 优化器：AdamW，固定学习率 1e-6，权重衰减 0，梯度范数裁剪 1.0
 learning_rate = 1e-6
 weight_decay = 0.0
 max_grad_norm = 1.0
-# 训练微批量从 1 开始；生成最多 384 个新 token
+# 训练微批量从 1 开始（逐份回答反传，权重 1/(G·n_g) 保持题组等权）
 micro_batch_size = 1
-max_new_tokens = 384
 # 首轮优先 BF16；训练启用梯度检查点、关闭训练缓存
 bf16 = true
 gradient_checkpointing = true
+# 限额：60 批（= 30 次更新）与 --updates / --max-minutes 任一先到即停
+max_blocks = 60
+# 每 5 步写一次检查点（第 5 步的检查点用于模拟中断/恢复）
+checkpoint_every = 5

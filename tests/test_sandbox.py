@@ -71,3 +71,63 @@ def test_unparseable_or_bad_output_is_infra_error(monkeypatch):
     _patch(monkeypatch, FakeProc(0, '{"status": "weird"}'))
     out = sb.run_isolated("pass", [], [])
     assert out.status == "infra_error" and out.error_code == "sandbox_bad_result"
+
+
+# ---------------------------------------------------------------------------
+# 受限子进程版（阶段 2，云端训练判题用）：同样用假 subprocess 验证状态映射
+# ---------------------------------------------------------------------------
+
+
+def _patch_subprocess_runner(monkeypatch, proc=None, exc=None):
+    """把 sandbox.subprocess.run 换成假实现，并关闭 unshare 探测。"""
+    def fake_run(cmd, **kwargs):
+        if exc is not None:
+            raise exc
+        return proc
+
+    monkeypatch.setattr(sb.subprocess, "run", fake_run)
+    monkeypatch.setattr(sb, "_UNSHARE_AVAILABLE", False)
+
+
+def test_subprocess_runner_json_passed_and_failed(monkeypatch):
+    _patch_subprocess_runner(monkeypatch, FakeProc(0, '{"status": "passed", "error_code": null, "detail": null}\n'))
+    out = sb.run_isolated_subprocess("pass", [], ["assert True"])
+    assert out.status == "passed" and out.error_code is None
+
+    _patch_subprocess_runner(monkeypatch, FakeProc(0, '{"status": "failed", "error_code": "wrong_answer", "detail": "x"}\n'))
+    out = sb.run_isolated_subprocess("pass", [], ["assert False"])
+    assert out.status == "failed" and out.error_code == "wrong_answer"
+
+
+def test_subprocess_runner_timeout_and_failure_mapping(monkeypatch):
+    # coreutils timeout 超时 → 退出码 124 → timeout
+    _patch_subprocess_runner(monkeypatch, FakeProc(124, "", ""))
+    out = sb.run_isolated_subprocess("while True: pass", [], [])
+    assert out.status == "timeout" and out.error_code == "timeout"
+
+    # 子进程被信号杀（例如 OOM/RLIMIT）→ failed（不是 infra）
+    _patch_subprocess_runner(monkeypatch, FakeProc(-9, "", ""))
+    out = sb.run_isolated_subprocess("x", [], [])
+    assert out.status == "failed" and out.error_code == "process_killed"
+
+    # 宿主兜底超时 → infra_error
+    _patch_subprocess_runner(monkeypatch, exc=subprocess.TimeoutExpired(cmd="python", timeout=20))
+    out = sb.run_isolated_subprocess("pass", [], [])
+    assert out.status == "infra_error" and out.error_code == "process_timeout"
+
+    # 找不到解释器 → infra_error
+    _patch_subprocess_runner(monkeypatch, exc=FileNotFoundError("python"))
+    out = sb.run_isolated_subprocess("pass", [], [])
+    assert out.status == "infra_error" and out.error_code == "sandbox_missing"
+
+    # 起了但没输出结果行 → infra_error
+    _patch_subprocess_runner(monkeypatch, FakeProc(1, "", "boom"))
+    out = sb.run_isolated_subprocess("pass", [], [])
+    assert out.status == "infra_error" and out.error_code == "sandbox_no_result"
+
+
+def test_subprocess_sandbox_capabilities_shape(monkeypatch):
+    monkeypatch.setattr(sb, "_UNSHARE_AVAILABLE", False)
+    caps = sb.subprocess_sandbox_capabilities()
+    assert set(caps) == {"unshare_network", "setpriv_drop_user", "timeout_binary", "root"}
+    assert caps["unshare_network"] is False

@@ -37,7 +37,7 @@ python -m pip install -e ".[dev]"
 | `python -m budget diagnose --run-id <id>` | 运行诊断（模拟运行 runs/sim 与预实验运行 runs/real） | 可用 |
 | `python -m budget pilot --tasks 10 --dry-run` / `--execute --run-id pilot10` | 10 题预实验（`--execute` 需 GPU 与 `--model-dir`） | 可用 |
 | `python -m budget judge --run-id pilot10 --backend isolated` | 批量判题（本机 Docker 一次性容器；`--self-test` 跑 last_nonnegative 自检） | 可用 |
-| `python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17` | 单卡训练 | 阶段 2 |
+| `python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17` | 单卡 GRPO 训练（E1 基线；需 GPU 与 `--model-dir`） | 可用 |
 
 未实现的子命令返回退出码 3 并提示所属里程碑（argparse 的参数错误是退出码 2）。
 
@@ -97,6 +97,25 @@ python -m budget diagnose --run-id pilot10                  # 两种分析 + 扩
   混合组对照）、选题回放（固定 vs 动态）、扩量门槛（参考解/账目/infra_error/截断率≤10%/首批有对有错≥2 题）、
   100 题（1,200 份）用时外推。
 
+## 训练（runs/real/，阶段 2）
+
+```bash
+# 云端（GPU；模型目录与 pilot 相同）：前 5 步 + 检查点（模拟中断）
+python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17 \
+  --model-dir /root/autodl-tmp/models/Qwen3.5-2B --stop-after 5
+# 从检查点续到 20 步（恢复时自动核对 步数/随机状态/历史表/下一块候选/剩余预算）
+python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17 \
+  --model-dir /root/autodl-tmp/models/Qwen3.5-2B --resume runs/real/smoke17
+```
+
+- **E1**：每块均匀抽 2 道不同题 × 4 份（16 份/步）；组内优势 `(r−m)/(s+1e-6)`（s=0 整组置零）、
+  token 级裁剪损失（旧值/优势停梯度）、三层均值 + 微批量权重 `1/(G·n_g)`、无信号跳过优化器；
+  LoRA 目标层覆盖文本主干（q/k/v/o_proj + linear_attn 投影），冻结视觉塔与 mtp（启动时打印命中并断言）。
+- 云端判题用受限子进程版（同一 `sandbox_runner.py`；超时 + rlimit + 降权，能 `unshare -n` 就断网）。
+- 产物：`config.json`、`manifest.json`（LoRA 命中报告、耗时、显存、账目）、`steps.jsonl`（每步训练信号）、
+  `samples.jsonl`、`checkpoints/step-N/`（`adapter/` + `optimizer.pt` + `state.json` + `rng.pt`）、`train_summary.json`；
+  限额：`--updates` / `--max-blocks`（默认 60）/ `--max-minutes` 任一先到即停并报告真实步数。
+
 ## 目录结构
 
 ```text
@@ -115,7 +134,7 @@ grpo_budget/
 │   ├── sandbox_runner.py   容器内运行的判题小程序（S1-3）
 │   ├── simulate.py         模拟闭环：选题/补采/记账/落盘 + simulate 命令（M4）
 │   ├── pilot.py            10 题预实验：dry-run 检查 + 真实生成落盘（S1-2）
-│   ├── trainer.py          优势、损失、更新、恢复（阶段 2）
+│   ├── trainer.py          GRPO 训练器：优势/裁剪损失/LoRA 更新/检查点恢复（阶段 2）
 │   └── eval.py             聚合指标与 diagnose 命令（模拟 + 预实验诊断，S1-4）
 ├── data/                   数据产物：manifest.json、prompts/、tests/、exclusions.csv、review.jsonl、raw/
 ├── tests/                  确定性样例与离线测试

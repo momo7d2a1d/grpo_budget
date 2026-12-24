@@ -39,15 +39,20 @@ PILOT_KEYS: dict[str, str] = {
 # 训练配置（文档 08、09 节）
 TRAIN_KEYS: dict[str, str] = {
     "model_id": "训练所用模型",
+    "model_revision": "固定的模型提交版本",
     "blocks_per_update": "一次更新收集的预算块数",
     "samples_per_block": "每个预算块的回答份数",
     "advantage_eps": "组内优势归一化的数值稳定项",
     "clip_eps": "GRPO 裁剪系数",
     "kl_coef": "KL 系数（首版为 0）",
+    "enable_thinking": "生成是否开启思考模式（训练采样为 False）",
+    "temperature": "采样温度",
+    "top_p": "核采样阈值",
+    "top_k": "top-k 截断",
     "lora_r": "LoRA 秩",
     "lora_alpha": "LoRA 缩放系数",
     "lora_dropout": "LoRA dropout",
-    "lora_target_modules": "LoRA 目标模块名列表（阶段 2 按实际模块名修正）",
+    "lora_target_modules": "LoRA 目标层名列表（文本主干：q/k/v/o_proj + linear_attn 投影）",
     "learning_rate": "AdamW 学习率（固定）",
     "weight_decay": "AdamW 权重衰减",
     "max_grad_norm": "梯度范数裁剪阈值",
@@ -55,6 +60,8 @@ TRAIN_KEYS: dict[str, str] = {
     "max_new_tokens": "每份最多生成的新 token 数",
     "bf16": "是否使用 BF16",
     "gradient_checkpointing": "是否启用梯度检查点",
+    "max_blocks": "预算块数上限（与 --updates 任一先到即停）",
+    "checkpoint_every": "每多少步写一次检查点",
 }
 
 # 评测配置（文档 11 节）

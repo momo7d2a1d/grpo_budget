@@ -1,16 +1,15 @@
-"""CLI 骨架的离线测试（M1 验收）。
+"""CLI 的离线测试（M1 起；现在 6 个子命令全部已实现）。
 
 覆盖：
 - `python -m budget --help` 正常退出并列出全部子命令；
 - 不带子命令 / 未知子命令返回非零；
-- 未实现的子命令返回退出码 3 并说明属于哪个里程碑；
 - `--version` 输出版本号；
-- pilot 的 --dry-run / --execute 必须二选一。
+- 各子命令的明显参数错误返回 1（prepare / simulate / diagnose / train）。
 """
 
 import pytest
 
-from budget.__main__ import EXIT_NOT_IMPLEMENTED, main
+from budget.__main__ import main
 
 # 文档 03–09 节约定的全部子命令
 PLANNED_COMMANDS = ["prepare", "simulate", "diagnose", "pilot", "judge", "train"]
@@ -47,18 +46,6 @@ def test_version_prints_version(capsys):
     assert __version__ in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["train", "--arm", "E1", "--run-id", "smoke17"],
-    ],
-)
-def test_planned_commands_are_stubs_with_exit_code_3(argv, capsys):
-    # 参数契约成立（能解析），但处理函数是占位：返回 3 并在 stderr 说明里程碑
-    assert main(argv) == EXIT_NOT_IMPLEMENTED
-    assert "尚未实现" in capsys.readouterr().err
-
-
 def test_prepare_rejects_unknown_dataset(capsys):
     # prepare 已实现：未知数据集应打印失败原因并返回 1（而不是抛栈或返回 0）
     assert main(["prepare", "--dataset", "humaneval"]) == 1
@@ -75,6 +62,18 @@ def test_diagnose_missing_run_returns_nonzero(tmp_path, capsys):
     # diagnose 已实现：运行目录不存在时返回非零退出码
     assert main(["diagnose", "--run-id", "no-such-run", "--out-root", str(tmp_path)]) == 1
     assert "找不到" in capsys.readouterr().err
+
+
+def test_train_rejects_unknown_arm(capsys):
+    # train 已实现：阶段 2 只支持 E1；未知 arm 返回 1 并说明
+    assert main(["train", "--arm", "E9", "--run-id", "x"]) == 1
+    err = capsys.readouterr().err
+    assert "E1" in err
+
+
+def test_train_requires_model_dir(capsys):
+    assert main(["train", "--arm", "E1", "--run-id", "x"]) == 1
+    assert "model-dir" in capsys.readouterr().err
 
 
 def test_pilot_requires_a_mode():

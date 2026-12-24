@@ -3,13 +3,12 @@
 子命令与实现里程碑：
 - prepare  (M2 已实现) 获取 MBPP、划分去重、提取签名、分离题面与判题文件
 - simulate (M4 已实现) 无 GPU 模拟闭环：选题 -> 补采 -> 判题 -> 记账
-- diagnose (M4 已实现) 对运行目录做统计诊断（目前支持模拟运行）
+- diagnose (M4 已实现) 对运行目录做统计诊断（模拟 + 预实验）
 - pilot    (S1-2 已实现) 10 题预实验：dry-run 检查 / 真实生成落盘（--execute 需 GPU）
 - judge    (S1-3 已实现) 批量判题（mock / isolated 容器）与 last_nonnegative 自检
-- train    (阶段 2) 单卡 GRPO 训练
+- train    (阶段 2 已实现) 单卡 GRPO 训练（E1 基线；需 GPU 与 --model-dir）
 
-已实现的子命令真正执行；未实现的子命令先声明参数契约，
-调用时返回退出码 3（尚未实现），与 argparse 的参数错误（2）区分开。
+参数错误由 argparse 以退出码 2 结束；各子命令的失败返回 1。
 """
 
 from __future__ import annotations
@@ -23,15 +22,7 @@ from budget.eval import cmd_diagnose
 from budget.judge import cmd_judge
 from budget.pilot import cmd_pilot
 from budget.simulate import cmd_simulate
-
-# 子命令「尚未实现」的统一退出码；2 留给 argparse 的参数错误
-EXIT_NOT_IMPLEMENTED = 3
-
-
-def _not_implemented(command: str, milestone: str) -> int:
-    """占位处理器：说明该子命令在哪个里程碑实现，并返回非零退出码。"""
-    print(f"[budget] 子命令 {command} 尚未实现（计划在 {milestone}）。", file=sys.stderr)
-    return EXIT_NOT_IMPLEMENTED
+from budget.trainer import cmd_train
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -85,13 +76,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/real）")
     p.set_defaults(handler=cmd_judge)
 
-    # ---- train（阶段 2）：文档 09 节 ----
-    p = sub.add_parser("train", help="单卡 GRPO 训练（阶段 2 实现）")
-    p.add_argument("--arm", required=True, help="实验编号，如 E1")
+    # ---- train（阶段 2 已实现）：文档 08、09 节 ----
+    p = sub.add_parser("train", help="单卡 GRPO 训练（E1 基线；需 GPU 与 --model-dir）")
+    p.add_argument("--arm", required=True, help="实验编号（目前支持 E1）")
     p.add_argument("--seed", type=int, default=17, help="训练种子（默认 17）")
-    p.add_argument("--updates", type=int, default=20, help="实际更新次数（默认 20）")
+    p.add_argument("--updates", type=int, default=20, help="目标更新步数（默认 20）")
     p.add_argument("--run-id", required=True, help="运行编号")
-    p.set_defaults(handler=lambda _args: _not_implemented("train", "阶段 2"))
+    p.add_argument("--model-dir", default=None, help="Qwen3.5-2B 权重目录（必填）")
+    p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/real）")
+    p.add_argument("--resume", default=None, help="从检查点恢复：运行目录或 checkpoints/step-N 目录")
+    p.add_argument("--stop-after", type=int, default=None, help="跑完第 N 步后停下（模拟中断并写检查点）")
+    p.add_argument("--max-blocks", type=int, default=None, help="预算块上限（默认取 configs/train.toml 的 max_blocks）")
+    p.add_argument("--max-minutes", type=float, default=None, help="时长上限（分钟）；与 --updates/--max-blocks 任一先到即停")
+    p.set_defaults(handler=cmd_train)
 
     return parser
 

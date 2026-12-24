@@ -28,7 +28,8 @@ import re
 import sys
 from pathlib import Path
 
-INPUT_PATH = Path("/work/input.json")
+# 输入文件与 runner 同目录：Docker 版挂载在 /work/input.json，受限子进程版在临时目录里
+INPUT_PATH = Path(__file__).resolve().with_name("input.json")
 
 _NAME_ERROR_RE = re.compile(r"name '([A-Za-z_][A-Za-z0-9_]*)' is not defined")
 

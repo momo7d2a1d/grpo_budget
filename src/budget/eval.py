@@ -26,7 +26,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from budget.judge import REAL_RUNS_DIR
+from budget.data import DATA_DIR, REPO_ROOT, DataError
+from budget.judge import REAL_RUNS_DIR, IsolatedJudge, load_tests_index, parse_candidate_code
 from budget.policy import (
     EXPLORE_RATE,
     FIRST_BATCH_SIZE,
@@ -36,8 +37,10 @@ from budget.policy import (
     choose_from_pair,
     update_first_batch,
 )
-from budget.rollout import derive_seed
+from budget.rollout import _first_int, build_prompt, completion_stats, derive_seed
+from budget.sandbox import run_isolated_subprocess
 from budget.simulate import RUNS_DIR, load_events
+from budget.trainer import disable_hub_kernels
 
 
 # ===========================================================================
@@ -509,3 +512,246 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
 
     print(f"[diagnose] {run_dir} 既没有 events.jsonl 也没有 generations.jsonl：不认识的运行目录", file=sys.stderr)
     return 1
+
+
+# ===========================================================================
+# 阶段 3：评测（validation 42 题 / test 257 题；贪心、同模板、每题只计一次）
+# ===========================================================================
+
+EVAL_DIR = REPO_ROOT / "runs" / "eval"
+
+
+def load_split(split: str) -> tuple[list[dict[str, Any]], dict[int, dict[str, Any]]]:
+    """读一个评测划分的题面记录与判题记录（validation 42 题 / test 257 题）。"""
+    prompts_path = DATA_DIR / "prompts" / f"{split}.jsonl"
+    tests_path = DATA_DIR / "tests" / f"{split}.jsonl"
+    for path in (prompts_path, tests_path):
+        if not path.exists():
+            raise DataError(f"找不到 {path}；先运行 python -m budget prepare")
+    prompts = _read_jsonl(prompts_path)
+    tests = {int(r["task_id"]): r for r in _read_jsonl(tests_path)}
+    return prompts, tests
+
+
+def pick_time_steps(
+    steps_rows: list[dict[str, Any]],
+    time_budget_minutes: float,
+    fractions: tuple[float, ...] = (0.25, 0.5, 0.75, 1.0),
+) -> dict[str, int | None]:
+    """按总时长预算 T 的 25/50/75/100% 时间点挑检查点（§11）。
+
+    每个时间点取「累计 elapsed_s 不超过 f·T 的最后一步」（完整检查点）；
+    没有任何一步满足时给 None（如实缺省，不拿预算上限当达标时间）。
+    返回 {"25": step|None, "50": ..., "75": ..., "100": ...}（键是百分比）。
+    """
+    t_s = float(time_budget_minutes) * 60.0
+    picks: dict[str, int | None] = {}
+    for f in fractions:
+        limit = f * t_s
+        ok = [int(r["step"]) for r in steps_rows if float(r.get("elapsed_s", 0.0)) <= limit + 1e-9]
+        picks[str(int(round(f * 100)))] = max(ok) if ok else None
+    return picks
+
+
+def summarize_eval_rows(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """评测逐题结果 -> 汇总（成绩 = 通过题数 / 有效题数；状态与错误码分布）。"""
+    n = len(rows)
+    passed = sum(1 for r in rows if r.get("reward") == 1.0)
+    return {
+        "n": n,
+        "passed": passed,
+        "pass_rate": round(passed / n, 4) if n else None,
+        "status_counts": dict(sorted(Counter(r["status"] for r in rows).items())),
+        "error_codes": dict(sorted(Counter(r["error_code"] for r in rows if r.get("error_code")).items())),
+    }
+
+
+def _eval_chat_text(tokenizer: Any, row: dict[str, Any], enable_thinking: bool = False) -> str:
+    messages = [{"role": "user", "content": build_prompt(row["prompt"], row["signature"])}]
+    return tokenizer.apply_chat_template(
+        messages, tokenize=False, add_generation_prompt=True, enable_thinking=enable_thinking
+    )
+
+
+def run_eval(
+    *,
+    model_dir: str | Path,
+    split: str,
+    label: str,
+    out_root: str | Path = EVAL_DIR,
+    adapter_dir: str | Path | None = None,
+    batch_size: int = 8,
+    max_new_tokens: int = 384,
+    judge: Any | None = None,
+) -> dict[str, Any]:
+    """在 validation / test 划分上评测一次：贪心、同一提示模板、每题只计一次。
+
+    - 模型：Qwen3.5-2B 基座（adapter_dir=None，即 E0）或 基座 + LoRA adapter；
+    - 生成：do_sample=False（贪心）、max_new_tokens、关闭思考；贪心无随机，可批量生成提速（左填充）；
+    - 判题：parse_candidate_code + 隔离判题后端（默认受限子进程版）；
+    - 落盘：<out_root>/<label>--<split>.jsonl（逐题）与 .summary.json（汇总）。
+    返回 summary 字典。
+    """
+    disable_hub_kernels()  # 与训练一致：关掉 transformers v5 的 hub kernels 联网校验
+    import torch
+    import transformers
+    from transformers import AutoTokenizer
+
+    from budget.rollout import _load_model
+
+    if judge is None:
+        judge = IsolatedJudge(runner=run_isolated_subprocess)
+    prompts, tests_by_task = load_split(split)
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    tokenizer = AutoTokenizer.from_pretrained(str(model_dir))
+    base = _load_model(transformers, str(model_dir), torch.bfloat16)
+    base.to(device)
+    if adapter_dir is not None:
+        from peft import PeftModel
+
+        model = PeftModel.from_pretrained(base, str(adapter_dir))
+        model.to(device)
+    else:
+        model = base
+    model.eval()
+    eos_id = _first_int(getattr(tokenizer, "eos_token_id", None))
+    if eos_id is None:
+        eos_id = _first_int(getattr(model.config, "eos_token_id", None))
+    pad_id = _first_int(getattr(tokenizer, "pad_token_id", None))
+    if pad_id is None:
+        pad_id = eos_id
+    if tokenizer.pad_token_id is None and eos_id is not None:
+        tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "left"  # 解码器批量生成用左填充
+
+    chat_texts = [_eval_chat_text(tokenizer, row) for row in prompts]
+    rows: list[dict[str, Any]] = []
+    for start in range(0, len(chat_texts), batch_size):
+        chunk = chat_texts[start:start + batch_size]
+        enc = tokenizer(chunk, return_tensors="pt", padding=True)
+        input_ids = enc["input_ids"].to(device)
+        attention_mask = enc["attention_mask"].to(device)
+        with torch.inference_mode():
+            out = model.generate(
+                input_ids=input_ids,
+                attention_mask=attention_mask,
+                max_new_tokens=int(max_new_tokens),
+                do_sample=False,
+                pad_token_id=pad_id,
+                eos_token_id=eos_id,
+                use_cache=True,
+            )
+        width = int(input_ids.shape[1])
+        for j in range(len(chunk)):
+            comp = out[j, width:].tolist()
+            # 批量生成会在较短序列的 EOS 之后补 PAD：截到第一个 EOS（含）为止
+            if eos_id is not None and eos_id in comp:
+                comp = comp[: comp.index(eos_id) + 1]
+            text = tokenizer.decode(comp, skip_special_tokens=True)
+            c_tok, truncated = completion_stats(comp, eos_id, int(max_new_tokens))
+            tid = int(prompts[start + j]["task_id"])
+            row: dict[str, Any] = {
+                "task_id": tid, "text": text, "completion_tokens": c_tok, "truncated": truncated,
+            }
+            code, parse_mode = parse_candidate_code(text)
+            row["parse_mode"] = parse_mode
+            if truncated:
+                row.update(status="truncated", reward=0.0, error_code="truncated")
+            else:
+                trec = tests_by_task[tid]
+                res = judge.judge(code, trec["test_imports"], trec["test_list"])
+                if res.status == "infra_error":
+                    raise RuntimeError(f"评测判题出现 infra_error（{res.error_code}：{res.detail}）")
+                row.update(status=res.status, reward=float(res.reward), error_code=res.error_code)
+            rows.append(row)
+
+    summary = summarize_eval_rows(rows)
+    summary.update({
+        "label": label,
+        "split": split,
+        "max_new_tokens": int(max_new_tokens),
+        "batch_size": int(batch_size),
+        "adapter": str(adapter_dir) if adapter_dir is not None else None,
+        "model_dir": str(model_dir),
+    })
+    out_root = Path(out_root)
+    out_root.mkdir(parents=True, exist_ok=True)
+    (out_root / f"{label}--{split}.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8"
+    )
+    (out_root / f"{label}--{split}.summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return summary
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    """`python -m budget eval` 的入口。
+
+    三种用法：
+    1) 基座 E0：`eval --split validation --model-dir M --label e0`
+    2) 指定检查点：`eval --split validation --model-dir M --run-id e1-17 --step 30`
+    3) 时间点：`eval --split validation --model-dir M --run-id e1-17 --time-points --time-budget-minutes 90`
+       （按 T 的 25/50/75/100% 取「未超过上限的最后一步」各评一次）
+    失败：打印原因返回 1。
+    """
+    try:
+        out_root = Path(args.out_root) if args.out_root else EVAL_DIR
+        batch_size = int(args.batch_size)
+        max_new_tokens = int(args.max_new_tokens)
+
+        if args.time_points:
+            if not args.run_id or args.time_budget_minutes is None:
+                raise ValueError("--time-points 需要 --run-id 与 --time-budget-minutes T")
+            run_dir = REAL_RUNS_DIR / args.run_id
+            steps_path = run_dir / "steps.jsonl"
+            if not steps_path.exists():
+                raise DataError(f"找不到 {steps_path}；先跑 train 再评测")
+            picks = pick_time_steps(_read_jsonl(steps_path), float(args.time_budget_minutes))
+            print(f"[eval] {args.run_id} 时间点（T={args.time_budget_minutes} 分钟）-> 步：{picks}", flush=True)
+            for frac, step in picks.items():
+                if step is None:
+                    print(f"[eval] {frac}% 时间点：没有可用的完整检查点，跳过")
+                    continue
+                adapter = run_dir / "checkpoints" / f"step-{step}" / "adapter"
+                if not adapter.exists():
+                    raise DataError(f"找不到检查点 adapter：{adapter}")
+                label = f"{args.run_id}-t{frac}"
+                summary = run_eval(
+                    model_dir=args.model_dir, split=args.split, label=label, out_root=out_root,
+                    adapter_dir=adapter, batch_size=batch_size, max_new_tokens=max_new_tokens,
+                )
+                print(
+                    f"[eval] {label}: step-{step} {args.split} 通过 {summary['passed']}/{summary['n']}"
+                    f" = {summary['pass_rate']:.1%}",
+                    flush=True,
+                )
+            return 0
+
+        if args.run_id and args.step is not None:
+            adapter = REAL_RUNS_DIR / args.run_id / "checkpoints" / f"step-{args.step}" / "adapter"
+            default_label = f"{args.run_id}-step{args.step}"
+        elif args.adapter:
+            adapter = Path(args.adapter)
+            default_label = "eval"
+        else:
+            adapter = None                      # 基座（E0）
+            default_label = "e0"
+        if adapter is not None and not Path(adapter).exists():
+            raise DataError(f"找不到 adapter 目录：{adapter}")
+        label = args.label or default_label
+        summary = run_eval(
+            model_dir=args.model_dir, split=args.split, label=label, out_root=out_root,
+            adapter_dir=adapter, batch_size=batch_size, max_new_tokens=max_new_tokens,
+        )
+    except (DataError, ValueError, RuntimeError, OSError, ImportError) as exc:
+        print(f"[eval] 失败：{exc}", file=sys.stderr)
+        return 1
+
+    print(
+        f"[eval] {label}: {args.split} 通过 {summary['passed']}/{summary['n']} = {summary['pass_rate']:.1%}"
+        f" | 状态 {summary['status_counts']} | 错误码 {summary['error_codes']}"
+    )
+    print(f"[eval] 已写 {out_root / f'{label}--{args.split}.jsonl'}")
+    return 0

@@ -6,7 +6,8 @@
 - diagnose (M4 已实现) 对运行目录做统计诊断（模拟 + 预实验）
 - pilot    (S1-2 已实现) 10 题预实验：dry-run 检查 / 真实生成落盘（--execute 需 GPU）
 - judge    (S1-3 已实现) 批量判题（mock / isolated 容器）与 last_nonnegative 自检
-- train    (阶段 2 已实现) 单卡 GRPO 训练（E1 基线；需 GPU 与 --model-dir）
+- train    (阶段 2/3 已实现) 单卡 GRPO 训练（E1–E6 多臂；--time-budget-minutes 同卡时）
+- eval     (阶段 3 已实现) 基座/检查点评测：贪心、同模板、每题一次（validation / test）
 
 参数错误由 argparse 以退出码 2 结束；各子命令的失败返回 1。
 """
@@ -18,7 +19,7 @@ import sys
 
 from budget import __version__
 from budget.data import cmd_prepare
-from budget.eval import cmd_diagnose
+from budget.eval import cmd_diagnose, cmd_eval
 from budget.judge import cmd_judge
 from budget.pilot import cmd_pilot
 from budget.simulate import cmd_simulate
@@ -76,9 +77,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/real）")
     p.set_defaults(handler=cmd_judge)
 
-    # ---- train（阶段 2 已实现）：文档 08、09 节 ----
-    p = sub.add_parser("train", help="单卡 GRPO 训练（E1 基线；需 GPU 与 --model-dir）")
-    p.add_argument("--arm", required=True, help="实验编号（目前支持 E1）")
+    # ---- train（阶段 2/3 已实现）：文档 08–10 节 ----
+    p = sub.add_parser("train", help="单卡 GRPO 训练（E1–E6 多臂；需 GPU 与 --model-dir）")
+    p.add_argument("--arm", required=True, help="实验臂：E1–E6")
     p.add_argument("--seed", type=int, default=17, help="训练种子（默认 17）")
     p.add_argument("--updates", type=int, default=20, help="目标更新步数（默认 20）")
     p.add_argument("--run-id", required=True, help="运行编号")
@@ -87,8 +88,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--resume", default=None, help="从检查点恢复：运行目录或 checkpoints/step-N 目录")
     p.add_argument("--stop-after", type=int, default=None, help="跑完第 N 步后停下（模拟中断并写检查点）")
     p.add_argument("--max-blocks", type=int, default=None, help="预算块上限（默认取 configs/train.toml 的 max_blocks）")
-    p.add_argument("--max-minutes", type=float, default=None, help="时长上限（分钟）；与 --updates/--max-blocks 任一先到即停")
+    p.add_argument("--time-budget-minutes", type=float, default=None,
+                   help="总时长预算 T（分钟，端到端含加载/首轮历史）；到点即停、记录真实步数")
     p.set_defaults(handler=cmd_train)
+
+    # ---- eval（阶段 3 已实现）：文档 11 节 ----
+    p = sub.add_parser("eval", help="基座/检查点评测：贪心、同模板、每题一次（需 GPU）")
+    p.add_argument("--split", choices=["validation", "test"], required=True, help="评测划分")
+    p.add_argument("--model-dir", required=True, help="Qwen3.5-2B 权重目录")
+    p.add_argument("--run-id", default=None, help="配合 --step / --time-points 使用（runs/real/<run-id>）")
+    p.add_argument("--step", type=int, default=None, help="评测 runs/real/<run-id>/checkpoints/step-N 的 adapter")
+    p.add_argument("--adapter", default=None, help="直接指定 adapter 目录（不预设 run-id/--step 时）")
+    p.add_argument("--time-points", action="store_true",
+                   help="按 T 的 25/50/75/100% 时间点各取「未超过上限的最后一步」评测（需 --run-id 与 --time-budget-minutes）")
+    p.add_argument("--time-budget-minutes", type=float, default=None, help="总时长预算 T（分钟），配合 --time-points")
+    p.add_argument("--label", default=None, help="输出文件标签（默认按 run/step 自动起）")
+    p.add_argument("--batch-size", type=int, default=8, help="批量生成大小（贪心无随机，可批量提速；默认 8）")
+    p.add_argument("--max-new-tokens", type=int, default=384, help="每题最多生成的新 token 数（默认 384）")
+    p.add_argument("--out-root", default=None, help="评测输出根目录（默认仓库 runs/eval）")
+    p.set_defaults(handler=cmd_eval)
 
     return parser
 

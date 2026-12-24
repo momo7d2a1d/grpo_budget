@@ -52,7 +52,17 @@ from typing import Any, Sequence
 from budget import config
 from budget.data import CONFIGS_DIR, DATA_DIR, REPO_ROOT, DataError
 from budget.judge import IsolatedJudge, load_tests_index, parse_candidate_code
-from budget.policy import TaskHistory, update_first_batch
+from budget.policy import (
+    EXPLORE_RATE,
+    MODE_CUMULATIVE,
+    MODE_FIXED,
+    TaskHistory,
+    choose_from_pair,
+    draw_candidates,
+    should_append,
+    update_append,
+    update_first_batch,
+)
 from budget.rollout import _first_int, build_prompt, completion_stats, derive_seed
 from budget.sandbox import run_isolated_subprocess
 
@@ -63,12 +73,32 @@ from budget.sandbox import run_isolated_subprocess
 TRAIN_RUNS_DIR = REPO_ROOT / "runs" / "real"
 PROMPTS_TRAIN = DATA_DIR / "prompts" / "train.jsonl"
 
-# 策略版本号（写进 manifest / steps；E1 基线固定）
+# 策略版本号（写进 manifest / steps；每臂一个）
 STRATEGY_VERSION_E1 = "e1-v1"
+STRATEGY_VERSIONS: dict[str, str] = {
+    "E1": "e1-v1", "E2": "e2-v1", "E3": "e3-v1",
+    "E4": "e4-v1", "E5": "e5-v1", "E6": "e6-v1",
+}
 
 # E1：每个预算块含两道独立题，每題四份
 TASKS_PER_BLOCK_E1 = 2
 SAMPLES_PER_VISIT = 4
+
+# 阶段 3 的实验臂配置（文档 10 节）：
+#   selection: uniform_block（E1/E2：均匀从题池抽 block_tasks 道题，每题 4 或 8 份）
+#              A（E3/E4/E6：抽 4 候选→两对→choose_from_pair 按 mode 选）
+#              uniform_pair（E5：候选对里等概率随机选，即 explore_rate=1.0 的 choose_from_pair）
+#   mode:      A 选题的打分模式（fixed=initial/4；cumulative=passed/attempts）
+#   append:    是否启用追加 B（首题首批全错且 recent>0 → 补 4 份成 8 份组）
+#   history:   是否需要首轮历史（E3–E6 每题 4 份探针，成本计入该臂预算）
+ARM_CONFIGS: dict[str, dict[str, Any]] = {
+    "E1": {"selection": "uniform_block", "mode": None, "append": False, "history": False, "block_tasks": 2},
+    "E2": {"selection": "uniform_block", "mode": None, "append": False, "history": False, "block_tasks": 1},
+    "E3": {"selection": "A", "mode": MODE_FIXED, "append": False, "history": True},
+    "E4": {"selection": "A", "mode": MODE_CUMULATIVE, "append": False, "history": True},
+    "E5": {"selection": "uniform_pair", "mode": MODE_CUMULATIVE, "append": True, "history": True},
+    "E6": {"selection": "A", "mode": MODE_CUMULATIVE, "append": True, "history": True},
+}
 
 # --run-id 只允许安全字符，防止写到运行根目录之外
 _RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -192,11 +222,145 @@ def train_sample_seed(seed: int, arm: str, step: int, block_idx: int, task_id: i
 
 
 def sample_block_tasks(pool_ids: Sequence[int], rng: random.Random, k: int = TASKS_PER_BLOCK_E1) -> list[int]:
-    """E1 的均匀选题：从题池等概率抽 k 道不同的题（不看历史）。"""
+    """均匀选题：从题池等概率抽 k 道不同的题（不看历史）。E1 每块抽 2 道，E2 每块抽 1 道。"""
     pool = sorted(set(int(t) for t in pool_ids))
     if len(pool) < k:
         raise ValueError(f"题池只有 {len(pool)} 道题，不够每块抽 {k} 道")
     return rng.sample(pool, k)
+
+
+def history_sample_seed(seed: int, task_id: int, slot: int) -> int:
+    """首轮历史（每题 4 份探针）的样本种子：同 seed 下 E3–E6 各臂共享同一份首轮历史。"""
+    return derive_seed(seed, "history", task_id, slot) % (1 << 63)
+
+
+def arm_streams(seed: int, arm: str) -> dict[str, random.Random]:
+    """各臂的随机流。
+
+    - uniform_block 臂（E1/E2）：只要 sampler（均匀抽题）；
+    - A / A+B 臂（E3–E6）：candidate（抽 4 候选）/ explore（探索）/ tie（平局）。
+    E1 的 sampler 种子派生与阶段 2 完全一致（同 seed 可复现 smoke17 的取样）。
+    """
+    cfg = ARM_CONFIGS[arm]
+    if cfg["selection"] == "uniform_block":
+        return {"sampler": random.Random(derive_seed(seed, "train-sampler", arm))}
+    return {
+        name: random.Random(derive_seed(seed, "train-stream", arm, name))
+        for name in ("candidate", "explore", "tie")
+    }
+
+
+def peek_next_block_tasks(
+    arm_cfg: dict[str, Any], rngs: dict[str, random.Random], pool_ids: Sequence[int]
+) -> list[int]:
+    """不消耗随机流状态地看一眼「下一块会涉及哪些题」（恢复核对用）。
+
+    uniform_block 臂：下一块要抽的 block_tasks 道题；A/B 臂：下一块的 4 道候选。
+    """
+    if arm_cfg["selection"] == "uniform_block":
+        clone = random.Random()
+        clone.setstate(rngs["sampler"].getstate())
+        return sample_block_tasks(pool_ids, clone, int(arm_cfg["block_tasks"]))
+    clone = random.Random()
+    clone.setstate(rngs["candidate"].getstate())
+    return draw_candidates(pool_ids, clone, 4)
+
+
+def _histories_view(state: TrainState) -> dict[int, TaskHistory]:
+    """state.histories（JSON 友好的字符串键字典）-> choose_from_pair 要的 int 键 TaskHistory 视图。"""
+    return {int(k): TaskHistory(**v) for k, v in state.histories.items()}
+
+
+def run_ab_block(
+    *,
+    arm_cfg: dict[str, Any],
+    step: int,
+    block_idx: int,
+    hist_view: dict[int, TaskHistory],
+    rngs: dict[str, random.Random],
+    pool_ids: Sequence[int],
+    run_visit: Any,
+) -> dict[str, Any]:
+    """A / A+B 臂的一个预算块（8 份）：候选 → 选首题 → 首批 4 → B 决策 → 追加或换题 → 更新历史。
+
+    流程（文档 07 节）：
+    1. 候选流抽 4 道不同的题，按序分两对 (c0,c1) / (c2,c3)；
+    2. 第一对按 A（或 E5 的均匀随机）选首题 t1 → run_visit 生成并判题首批 4 份 → passes1；
+    3. 若启用 B：should_append(旧历史, passes1)：
+       追加 → 再 run_visit 4 份（同一次访问、同组，共 8 份），histories[t1] = update_append(update_first_batch(...))；
+       不追加 / B 关闭 → 从第二对选 t2 → run_visit 4 份 → 两题各 update_first_batch；
+       先读上次结果、再决定、最后更新历史（旧历史对象 old1/old2 先取出）；
+    4. 返回 {"records"(8 份，已标 visit_id/group_id/sample_uid), "append", "decision_reason",
+       "select_reason1", "select_reason2", "touched_tasks"}；hist_view 被原地更新。
+
+    run_visit(task_id, n_slots, slot_offset) 由调用方提供：真实训练里做「生成 + 判题」，
+    返回 (records, passes)；测试里可注入假实现（离线验证决策序列）。
+    """
+    selection = arm_cfg["selection"]
+    mode = arm_cfg["mode"]
+    append_enabled = bool(arm_cfg["append"])
+    explore_rate = 1.0 if selection == "uniform_pair" else EXPLORE_RATE
+
+    cands = draw_candidates(pool_ids, rngs["candidate"], 4)
+    pair1, pair2 = (cands[0], cands[1]), (cands[2], cands[3])
+
+    sel1 = choose_from_pair(
+        pair1, hist_view, mode,
+        explore_rng=rngs["explore"], tie_rng=rngs["tie"], explore_rate=explore_rate,
+    )
+    t1 = sel1.task_id
+    old1 = hist_view[t1]                       # 先取旧历史（决策必须基于本轮之前的结果）
+    visit1 = f"u{step:03d}-b{block_idx}-v0"
+    recs1, passes1 = run_visit(t1, SAMPLES_PER_VISIT, 0)
+    for rec in recs1:
+        rec["visit_id"] = visit1
+        rec["group_id"] = visit1
+        rec["sample_uid"] = f"{visit1}-s{rec['slot']}"
+
+    decision_reason = None
+    if append_enabled:
+        decision = should_append(old1, passes1)
+        decision_reason = decision.reason
+        if decision.append:
+            # 补原题四份：同一次访问（同组）共 8 份
+            recs_app, append_passes = run_visit(t1, SAMPLES_PER_VISIT, 4)
+            for rec in recs_app:
+                rec["visit_id"] = visit1
+                rec["group_id"] = visit1
+                rec["sample_uid"] = f"{visit1}-s{rec['slot']}"
+            hist_view[t1] = update_append(update_first_batch(old1, passes1), append_passes)
+            return {
+                "records": recs1 + recs_app,
+                "append": True,
+                "decision_reason": decision_reason,
+                "select_reason1": sel1.reason,
+                "select_reason2": None,
+                "touched_tasks": [t1],
+            }
+
+    # 换题：从第二对按同一选题规则再选一题，两个独立的四份组
+    sel2 = choose_from_pair(
+        pair2, hist_view, mode,
+        explore_rng=rngs["explore"], tie_rng=rngs["tie"], explore_rate=explore_rate,
+    )
+    t2 = sel2.task_id
+    old2 = hist_view[t2]
+    visit2 = f"u{step:03d}-b{block_idx}-v1"
+    recs2, passes2 = run_visit(t2, SAMPLES_PER_VISIT, 0)
+    for rec in recs2:
+        rec["visit_id"] = visit2
+        rec["group_id"] = visit2
+        rec["sample_uid"] = f"{visit2}-s{rec['slot']}"
+    hist_view[t1] = update_first_batch(old1, passes1)
+    hist_view[t2] = update_first_batch(old2, passes2)
+    return {
+        "records": recs1 + recs2,
+        "append": False,
+        "decision_reason": decision_reason,
+        "select_reason1": sel1.reason,
+        "select_reason2": sel2.reason,
+        "touched_tasks": [t1, t2],
+    }
 
 
 # ===========================================================================
@@ -209,14 +373,15 @@ class TrainState:
     """训练进度状态（写进检查点的 state.json）。
 
     字段:
-        arm: 实验臂（阶段 2 只有 E1）
+        arm: 实验臂（E1–E6）
         seed: 训练种子
         updates_total: 目标更新步数（--updates）
         step: 已完成的更新步数
         blocks_total: 已采样的预算块数
-        samples_total: 已生成的回答份数
+        samples_total: 已生成的回答份数（只算预算块里的；首轮历史单列）
         skipped_no_signal: 整批无信号、跳过优化器的次数
-        histories: 历史表（task_id 字符串 -> TaskHistory 字典；E1 不用于选题，存着供恢复核对）
+        histories: 历史表（task_id 字符串 -> TaskHistory 字典）；E3–E6 由首轮历史起步
+        history_done: 首轮历史是否已建（E3–E6；恢复时避免重复花这笔钱）
     """
 
     arm: str
@@ -227,6 +392,7 @@ class TrainState:
     samples_total: int = 0
     skipped_no_signal: int = 0
     histories: dict[str, dict[str, int]] = field(default_factory=dict)
+    history_done: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -512,15 +678,16 @@ def run_training(
     resume_from: str | Path | None = None,
     stop_after: int | None = None,
     max_blocks: int | None = None,
-    max_minutes: float | None = None,
+    time_budget_minutes: float | None = None,
     judge: Any | None = None,
 ) -> dict[str, Any]:
-    """跑一次 GRPO（E1）训练并维护检查点/日志，返回 {"state", "manifest", ...}。
+    """跑一次 GRPO 训练（E1–E6）并维护检查点/日志，返回 {"state", "manifest", "summary"}。
 
     参数:
-        arm:        实验臂；阶段 2 只支持 "E1"（均匀选题，每块 2 题 × 4 份）。
-        seed:       训练种子（目标 17）。
-        updates:    目标更新步数（20 步试训）。
+        arm:        实验臂：E1 均匀 2题×4；E2 均匀 1题×8；E3 A(fixed)；E4 A(cumulative)；
+                    E5 均匀+B；E6 A(cumulative)+B。
+        seed:       训练种子（17 / 29 / 43）。
+        updates:    目标更新步数。
         run_id:     运行编号（写进 config/manifest）。
         model_dir:  Qwen3.5-2B 权重目录。
         out_dir:    输出目录（runs/real/<run-id>/）。
@@ -528,22 +695,27 @@ def run_training(
         resume_from: 从检查点恢复（运行目录或 step-N 目录）。
         stop_after: 跑完第 N 步后停下并写检查点（模拟中断）。
         max_blocks: 预算块上限（默认 cfg["max_blocks"]=60）。
-        max_minutes: 时长上限（分钟）；与 updates / max_blocks 任一先到即停。
+        time_budget_minutes: 总时长预算 T（分钟）——端到端计时（含加载/首轮历史/采样/判题/更新），
+                    到点即停在下一批之前，记录真实步数。
         judge:      判题后端（IsolatedJudge 接口）；默认受限子进程版（云端训练用）。
     """
     import torch
 
-    if arm != "E1":
-        raise ValueError(f"阶段 2 只实现了 E1 基线，收到 arm={arm!r}")
+    if arm not in ARM_CONFIGS:
+        raise ValueError(f"未知 arm={arm!r}；支持 {sorted(ARM_CONFIGS)}")
+    arm_cfg = ARM_CONFIGS[arm]
+    selection = arm_cfg["selection"]
+    strategy_version = STRATEGY_VERSIONS[arm]
     if updates < 1:
         raise ValueError(f"updates 必须 >= 1，收到 {updates}")
     blocks_per_update = int(cfg["blocks_per_update"])
     samples_per_block = int(cfg["samples_per_block"])
-    if blocks_per_update != 2 or samples_per_block != TASKS_PER_BLOCK_E1 * SAMPLES_PER_VISIT:
-        raise ValueError("E1 需要 blocks_per_update=2、samples_per_block=8（= 2 道独立题 × 4 份）")
+    if blocks_per_update != 2 or samples_per_block != 8:
+        raise ValueError("需要 blocks_per_update=2、samples_per_block=8（每步 16 份）")
     if judge is None:
         judge = IsolatedJudge(runner=run_isolated_subprocess)
 
+    t_start = time.perf_counter()  # 端到端计时（§11：含加载/首轮历史/采样/判题/更新）
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     task_inputs = _load_task_inputs()
@@ -555,7 +727,9 @@ def run_training(
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype_name = "bfloat16" if bool(cfg.get("bf16", True)) else "float32"
+    load_t0 = time.perf_counter()
     tokenizer, model, lora_report = _build_policy(model_dir, cfg, dtype_name, device)
+    load_s = time.perf_counter() - load_t0
     trainable = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(
         trainable,
@@ -571,7 +745,7 @@ def run_training(
     enable_thinking = bool(cfg.get("enable_thinking", False))
 
     state = TrainState(arm=arm, seed=seed, updates_total=updates)
-    sampler_rng = random.Random(derive_seed(seed, "train-sampler", arm))
+    rngs = arm_streams(seed, arm)
     resumed_from: str | None = None
 
     # ---------------- 恢复：从最新检查点加载模型/优化器/状态/随机流 ----------------
@@ -583,23 +757,26 @@ def run_training(
         )
         state, expect = load_state_file(ckpt_dir)
         rng_payload = torch.load(ckpt_dir / "rng.pt", map_location="cpu", weights_only=False)
-        sampler_rng.setstate(rng_payload["sampler_state"])
+        for name, rng in rngs.items():
+            key = f"{name}_state"
+            if key in rng_payload:
+                rng.setstate(rng_payload[key])
         if "torch_cpu" in rng_payload:
             torch.set_rng_state(rng_payload["torch_cpu"])
         if device.startswith("cuda") and rng_payload.get("torch_cuda"):
             try:
                 torch.cuda.set_rng_state_all(rng_payload["torch_cuda"])
             except Exception:
-                pass  # 不要求跨硬件逐位一致；采样本身每份重设种子
+                pass
         resumed_from = str(ckpt_dir)
-        # 恢复核对：步数 / 计数 / 随机状态 / 历史表 / 下一块候选 / 剩余预算 必须与检查点一致
+        # 恢复核对：步数 / 计数 / 随机流 / 历史表 / 下一块候选 必须与检查点一致
         actual = {
             "step": state.step,
             "samples_total": state.samples_total,
             "blocks_total": state.blocks_total,
             "histories_sha256": histories_sha256(state.histories),
-            "sampler_sha256": sampler_fingerprint(sampler_rng),
-            "next_block_tasks": peek_block_tasks(sampler_rng, pool_ids, TASKS_PER_BLOCK_E1),
+            "streams": {name: sampler_fingerprint(rng) for name, rng in rngs.items()},
+            "next_block_tasks": peek_next_block_tasks(arm_cfg, rngs, pool_ids),
         }
         mismatch = {k: {"expect": expect.get(k), "actual": v} for k, v in actual.items() if expect.get(k) != v}
         if mismatch:
@@ -628,10 +805,11 @@ def run_training(
         "seed": seed,
         "updates": updates,
         "max_blocks": max_blocks_cap,
-        "max_minutes": max_minutes,
+        "time_budget_minutes": time_budget_minutes,
         "stop_after": stop_after,
         "resume_from": str(resume_from) if resume_from else None,
-        "strategy_version": STRATEGY_VERSION_E1,
+        "strategy_version": strategy_version,
+        "arm_config": arm_cfg,
         "train_config": cfg,
     }
     (out_dir / "config.json").write_text(
@@ -652,8 +830,8 @@ def run_training(
             "samples_total": state.samples_total,
             "blocks_total": state.blocks_total,
             "histories_sha256": histories_sha256(state.histories),
-            "sampler_sha256": sampler_fingerprint(sampler_rng),
-            "next_block_tasks": peek_block_tasks(sampler_rng, pool_ids, TASKS_PER_BLOCK_E1),
+            "streams": {name: sampler_fingerprint(rng) for name, rng in rngs.items()},
+            "next_block_tasks": peek_next_block_tasks(arm_cfg, rngs, pool_ids),
         }
 
     def _save_checkpoint(step: int) -> Path:
@@ -661,87 +839,179 @@ def run_training(
         ckpt.mkdir(parents=True, exist_ok=True)
         model.save_pretrained(str(ckpt / "adapter"))          # LoRA adapter
         torch.save(optimizer.state_dict(), ckpt / "optimizer.pt")
-        rng_payload: dict[str, Any] = {
-            "sampler_state": sampler_rng.getstate(),
-            "torch_cpu": torch.get_rng_state(),
-        }
+        rng_payload: dict[str, Any] = {f"{name}_state": rng.getstate() for name, rng in rngs.items()}
+        rng_payload["torch_cpu"] = torch.get_rng_state()
         if device.startswith("cuda") and torch.cuda.is_available():
             rng_payload["torch_cuda"] = torch.cuda.get_rng_state_all()
         torch.save(rng_payload, ckpt / "rng.pt")
         save_state(ckpt, state, expect=_expect_snapshot())
         return ckpt
 
+    def _judge_record(rec: dict[str, Any]) -> None:
+        """parse_candidate_code -> 隔离判题 -> 奖励；infra_error 立即停机报错。"""
+        code, parse_mode = parse_candidate_code(rec["text"])
+        rec["parse_mode"] = parse_mode
+        if rec["truncated"]:
+            # 首版：截断固定按失败计 0（保留实际生成长度，仍留在分母里）
+            rec.update(status="truncated", reward=0.0, error_code="truncated", judge_elapsed_ms=0.0)
+            return
+        test_rec = tests_by_task[rec["task_id"]]
+        res = judge.judge(code, test_rec["test_imports"], test_rec["test_list"])
+        if res.status == "infra_error":
+            # 文档 05 节：infra_error 不算模型失败，停止该批更新并排查；成本已发生
+            raise RuntimeError(
+                f"判题出现 infra_error（{res.error_code}：{res.detail}）：按文档停止该批更新并排查"
+            )
+        rec.update(
+            status=res.status, reward=float(res.reward),
+            error_code=res.error_code, judge_elapsed_ms=float(res.elapsed_ms),
+        )
+
+    # ---------------- 首轮历史（E3–E6）：每题 4 份探针，成本计入本臂 ----------------
+    history_info: dict[str, Any] | None = None
+    hist_gen_s = hist_judge_s = 0.0
+    if arm_cfg["history"] and not state.history_done:
+        print(
+            f"[train] 首轮历史：{len(pool_ids)} 题 × {SAMPLES_PER_VISIT} 份探针"
+            "（E3–E6 共享起点；成本从第一份起计入本臂预算）",
+            flush=True,
+        )
+        hist_samples = hist_passes = 0
+        for i, tid in enumerate(pool_ids):
+            chat_text = _render_chat(tokenizer, task_inputs[tid], enable_thinking)
+            rows_hist: list[dict[str, Any]] = []
+            g_t0 = time.perf_counter()
+            for slot in range(SAMPLES_PER_VISIT):
+                sseed = history_sample_seed(seed, tid, slot)
+                gen = _generate_one(model, tokenizer, chat_text, sseed, cfg, device, eos_id, pad_id)
+                rows_hist.append({
+                    "sample_uid": f"history-t{tid}-s{slot}", "stage": "history",
+                    "step": 0, "block": -1, "visit_id": f"h-t{tid}", "group_id": f"h-t{tid}",
+                    "task_id": tid, "slot": slot, "sample_seed": sseed,
+                    "prompt_tokens": gen["prompt_tokens"], "completion_tokens": gen["completion_tokens"],
+                    "truncated": gen["truncated"], "elapsed_ms": gen["elapsed_ms"],
+                    "text": gen["text"], "prompt_ids": gen["prompt_ids"], "completion_ids": gen["completion_ids"],
+                })
+            hist_gen_s += time.perf_counter() - g_t0
+            j_t0 = time.perf_counter()
+            for rec in rows_hist:
+                _judge_record(rec)
+            hist_judge_s += time.perf_counter() - j_t0
+            passes = sum(1 for r in rows_hist if r["reward"] == 1.0)
+            state.histories[str(tid)] = asdict(update_first_batch(None, passes))
+            hist_passes += passes
+            hist_samples += len(rows_hist)
+            _append_jsonl(samples_path, [
+                {k: v for k, v in r.items() if k not in ("prompt_ids", "completion_ids")} for r in rows_hist
+            ])
+            if (i + 1) % 20 == 0 or (i + 1) == len(pool_ids):
+                print(f"[train] 首轮历史 {i + 1}/{len(pool_ids)} 题完成", flush=True)
+        state.history_done = True
+        history_info = {
+            "tasks": len(pool_ids), "samples": hist_samples, "passes": hist_passes,
+            "pass_rate": round(hist_passes / hist_samples, 4) if hist_samples else None,
+            "gen_s": round(hist_gen_s, 1), "judge_s": round(hist_judge_s, 1),
+        }
+        print(
+            f"[train] 首轮历史完成：{hist_samples} 份，通过率 {history_info['pass_rate']:.1%}，"
+            f"生成 {hist_gen_s:.0f}s 判题 {hist_judge_s:.0f}s",
+            flush=True,
+        )
+        saved = _save_checkpoint(0)  # 历史建完先落个检查点：中断后不必重花这笔钱
+        print(f"[train] 历史检查点已写：{saved}", flush=True)
+
     # ---------------- 主循环 ----------------
-    started = time.perf_counter()
-    tot_gen = tot_judge = tot_update = 0.0
+    tot_gen = 0.0   # 训练采样（不含首轮历史）
+    tot_judge = 0.0
+    tot_update = 0.0
     stop_reason: str | None = None
     steps_rows: list[dict[str, Any]] = []
+    last_ckpt_step: int | None = None
 
     while state.step < updates:
-        # 限额：在派发新一批之前检查（任一先到即停）
+        # 限额：在派发新一批之前检查（时长预算 T / 预算块上限）
+        if time_budget_minutes is not None and (time.perf_counter() - t_start) >= time_budget_minutes * 60.0:
+            stop_reason = "time_budget"
+            break
         if state.blocks_total + blocks_per_update > max_blocks_cap:
             stop_reason = "max_blocks"
             break
-        if max_minutes is not None and (time.perf_counter() - started) / 60.0 >= max_minutes:
-            stop_reason = "max_minutes"
-            break
         step = state.step + 1
 
-        # ---- (1) 采样：blocks_per_update 块 × (2 题 × 4 份)，固定生成权重 ----
-        gen_t0 = time.perf_counter()
+        # (1) 采样 + 判题
+        step_gen = 0.0
+        step_judge = 0.0
         samples: list[dict[str, Any]] = []
-        for block_idx in range(blocks_per_update):
-            tasks = sample_block_tasks(pool_ids, sampler_rng, TASKS_PER_BLOCK_E1)
-            for visit_idx, tid in enumerate(tasks):
-                visit_id = f"u{step:03d}-b{block_idx}-v{visit_idx}"
-                chat_text = _render_chat(tokenizer, task_inputs[tid], enable_thinking)
-                for slot in range(SAMPLES_PER_VISIT):
-                    sseed = train_sample_seed(seed, arm, step, block_idx, tid, slot)
-                    gen = _generate_one(model, tokenizer, chat_text, sseed, cfg, device, eos_id, pad_id)
-                    samples.append({
-                        "sample_uid": f"{visit_id}-s{slot}",
-                        "step": step,
-                        "block": block_idx,
-                        "visit_id": visit_id,
-                        "group_id": visit_id,          # 组号 = 访问组号（同一次访问的 4 份同组）
-                        "task_id": tid,
-                        "slot": slot,
-                        "sample_seed": sseed,
-                        "prompt_tokens": gen["prompt_tokens"],
-                        "completion_tokens": gen["completion_tokens"],
-                        "truncated": gen["truncated"],
-                        "elapsed_ms": gen["elapsed_ms"],
-                        "text": gen["text"],
-                        "prompt_ids": gen["prompt_ids"],
-                        "completion_ids": gen["completion_ids"],
-                    })
-        gen_s = time.perf_counter() - gen_t0
-        tot_gen += gen_s
+        append_count = 0
 
-        # ---- (2) 判题：parse_candidate_code -> 隔离后端 -> 奖励 ----
-        judge_t0 = time.perf_counter()
-        for rec in samples:
-            code, parse_mode = parse_candidate_code(rec["text"])
-            rec["parse_mode"] = parse_mode
-            if rec["truncated"]:
-                # 首版：截断固定按失败计 0（保留实际生成长度，仍留在分母里）
-                rec.update(status="truncated", reward=0.0, error_code="truncated", judge_elapsed_ms=0.0)
-                continue
-            test_rec = tests_by_task[rec["task_id"]]
-            res = judge.judge(code, test_rec["test_imports"], test_rec["test_list"])
-            if res.status == "infra_error":
-                # 文档 05 节：infra_error 不算模型失败，停止该批更新并排查；成本已发生
-                raise RuntimeError(
-                    f"第 {step} 步判题出现 infra_error（{res.error_code}：{res.detail}）：按文档停止该批更新并排查"
+        if selection == "uniform_block":
+            g_t0 = time.perf_counter()
+            for block_idx in range(blocks_per_update):
+                tasks = sample_block_tasks(pool_ids, rngs["sampler"], int(arm_cfg["block_tasks"]))
+                n_per_task = samples_per_block // len(tasks)
+                for visit_idx, tid in enumerate(tasks):
+                    visit_id = f"u{step:03d}-b{block_idx}-v{visit_idx}"
+                    chat_text = _render_chat(tokenizer, task_inputs[tid], enable_thinking)
+                    for slot in range(n_per_task):
+                        sseed = train_sample_seed(seed, arm, step, block_idx, tid, slot)
+                        gen = _generate_one(model, tokenizer, chat_text, sseed, cfg, device, eos_id, pad_id)
+                        samples.append({
+                            "sample_uid": f"{visit_id}-s{slot}", "stage": "train",
+                            "step": step, "block": block_idx,
+                            "visit_id": visit_id, "group_id": visit_id,
+                            "task_id": tid, "slot": slot, "sample_seed": sseed,
+                            "prompt_tokens": gen["prompt_tokens"], "completion_tokens": gen["completion_tokens"],
+                            "truncated": gen["truncated"], "elapsed_ms": gen["elapsed_ms"],
+                            "text": gen["text"], "prompt_ids": gen["prompt_ids"], "completion_ids": gen["completion_ids"],
+                        })
+            step_gen = time.perf_counter() - g_t0
+            j_t0 = time.perf_counter()
+            for rec in samples:
+                _judge_record(rec)
+            step_judge = time.perf_counter() - j_t0
+        else:
+            # A / A+B 臂：每块走 run_ab_block（生成与判题用真实回调 run_visit）
+            for block_idx in range(blocks_per_update):
+                hist_view = _histories_view(state)
+
+                def _run_visit(tid: int, n_slots: int, slot_offset: int, *, _step=step, _block=block_idx):
+                    nonlocal step_gen, step_judge
+                    chat_text = _render_chat(tokenizer, task_inputs[tid], enable_thinking)
+                    recs: list[dict[str, Any]] = []
+                    g_t = time.perf_counter()
+                    for j in range(n_slots):
+                        slot = slot_offset + j
+                        sseed = train_sample_seed(seed, arm, _step, _block, tid, slot)
+                        gen = _generate_one(model, tokenizer, chat_text, sseed, cfg, device, eos_id, pad_id)
+                        recs.append({
+                            "sample_uid": "", "stage": "train", "step": _step, "block": _block,
+                            "visit_id": "", "group_id": "", "task_id": tid, "slot": slot, "sample_seed": sseed,
+                            "prompt_tokens": gen["prompt_tokens"], "completion_tokens": gen["completion_tokens"],
+                            "truncated": gen["truncated"], "elapsed_ms": gen["elapsed_ms"],
+                            "text": gen["text"], "prompt_ids": gen["prompt_ids"], "completion_ids": gen["completion_ids"],
+                        })
+                    step_gen += time.perf_counter() - g_t
+                    j_t = time.perf_counter()
+                    for rec in recs:
+                        _judge_record(rec)
+                    step_judge += time.perf_counter() - j_t
+                    passes = sum(1 for r in recs if r["reward"] == 1.0)
+                    return recs, passes
+
+                block_result = run_ab_block(
+                    arm_cfg=arm_cfg, step=step, block_idx=block_idx,
+                    hist_view=hist_view, rngs=rngs, pool_ids=pool_ids, run_visit=_run_visit,
                 )
-            rec.update(
-                status=res.status, reward=float(res.reward),
-                error_code=res.error_code, judge_elapsed_ms=float(res.elapsed_ms),
-            )
-        judge_s = time.perf_counter() - judge_t0
-        tot_judge += judge_s
+                for tid in block_result["touched_tasks"]:
+                    state.histories[str(tid)] = asdict(hist_view[tid])
+                samples.extend(block_result["records"])
+                if block_result["append"]:
+                    append_count += 1
 
-        # ---- (3) 优势 + 更新 ----
+        tot_gen += step_gen
+        tot_judge += step_judge
+
+        # (2) 优势 + 更新
         rewards = [float(s["reward"]) for s in samples]
         group_ids = [s["group_id"] for s in samples]
         advantages = compute_advantages(rewards, group_ids, eps=adv_eps)
@@ -788,42 +1058,36 @@ def run_training(
             update_s = time.perf_counter() - upd_t0
             tot_update += update_s
 
-        # ---- (4) 记账：历史表 / 计数 / 训练信号 ----
-        for visit_id in dict.fromkeys(s["visit_id"] for s in samples):
-            group = [s for s in samples if s["visit_id"] == visit_id]
-            tid = group[0]["task_id"]
-            passes = sum(1 for s in group if s["reward"] == 1.0)
-            prev = state.histories.get(str(tid))
-            hist = update_first_batch(TaskHistory(**prev) if prev else None, passes)
-            state.histories[str(tid)] = asdict(hist)
-
+        # (3) 记账：历史已在块内更新；这里做计数与训练信号
         state.step = step
         state.blocks_total += blocks_per_update
         state.samples_total += len(samples)
         if skipped:
             state.skipped_no_signal += 1
 
-        n_groups = len(set(group_ids))
-        group_passes = [
-            sum(1 for s in samples if s["visit_id"] == vid and s["reward"] == 1.0)
-            for vid in dict.fromkeys(s["visit_id"] for s in samples)
-        ]
-        mixed_groups = sum(1 for p in group_passes if 0 < p < SAMPLES_PER_VISIT)
-        all_same_groups = sum(1 for p in group_passes if p in (0, SAMPLES_PER_VISIT))
+        # 每次访问的通过数（组长可能 4 或 8）
+        group_passes: list[tuple[int, int]] = []
+        for vid in dict.fromkeys(s["visit_id"] for s in samples):
+            grp = [s for s in samples if s["visit_id"] == vid]
+            group_passes.append((sum(1 for s in grp if s["reward"] == 1.0), len(grp)))
+        mixed_groups = sum(1 for p, n in group_passes if 0 < p < n)
+        all_same_groups = sum(1 for p, n in group_passes if p in (0, n))
         nonzero_adv = int((advantages.abs() > 0).sum())
         vram_peak = int(torch.cuda.max_memory_allocated()) if device.startswith("cuda") else 0
+        elapsed_s = round(time.perf_counter() - t_start, 1)
         row = {
             "step": step,
+            "strategy_version": strategy_version,
             "passes": int(sum(rewards)),
             "samples": len(samples),
             "reward_mean": round(sum(rewards) / len(samples), 4),
             "nonzero_adv_frac": round(nonzero_adv / len(samples), 4),
             "mixed_groups": mixed_groups,
             "all_same_groups": all_same_groups,
-            "groups": n_groups,
+            "groups": len(group_passes),
             "mixed_groups_per_100_samples": round(100.0 * mixed_groups / len(samples), 2),
             "covered_tasks": len({s["task_id"] for s in samples}),
-            "append_count": 0,
+            "append_count": append_count,
             "truncated": sum(1 for s in samples if s["status"] == "truncated"),
             "timeouts": sum(1 for s in samples if s["status"] == "timeout"),
             "infra_errors": 0,
@@ -832,9 +1096,10 @@ def run_training(
             "grad_norm_preclip": None if grad_norm is None else round(grad_norm, 6),
             "lr": float(cfg["learning_rate"]),
             "ratio_dev_step1": ratio_dev_step1,
-            "gen_s": round(gen_s, 2),
-            "judge_s": round(judge_s, 2),
+            "gen_s": round(step_gen, 2),
+            "judge_s": round(step_judge, 2),
             "update_s": round(update_s, 2),
+            "elapsed_s": elapsed_s,
             "vram_peak_bytes": vram_peak,
             "samples_total": state.samples_total,
             "blocks_total": state.blocks_total,
@@ -851,8 +1116,8 @@ def run_training(
         grad_str = "—" if grad_norm is None else f"{grad_norm:.3f}"
         print(
             f"[train] 第 {step:2d} 步 | 通过 {row['passes']}/{len(samples)} | 非零优势 {nonzero_adv}/{len(samples)}"
-            f" | 混合组 {mixed_groups}/{n_groups} | loss {loss_str} | 未裁剪梯度范数 {grad_str}"
-            f" | 生成 {gen_s:.1f}s 判题 {judge_s:.1f}s 更新 {update_s:.1f}s | 显存 {vram_peak / 2**30:.2f}GB",
+            f" | 混合组 {mixed_groups}/{len(group_passes)} | loss {loss_str} | 未裁剪梯度范数 {grad_str}"
+            f" | 生成 {step_gen:.1f}s 判题 {step_judge:.1f}s 更新 {update_s:.1f}s | 显存 {vram_peak / 2**30:.2f}GB",
             flush=True,
         )
         if step == 1 and ratio_dev_step1 is not None:
@@ -862,7 +1127,7 @@ def run_training(
                 flush=True,
             )
 
-        # ---- (5) 检查点：每 checkpoint_every 步 / 最后一步 / 模拟中断点 ----
+        # ---- 检查点：每 checkpoint_every 步 / 最后一步 / 模拟中断点 ----
         need_ckpt = (
             step % checkpoint_every == 0
             or step >= updates
@@ -870,13 +1135,17 @@ def run_training(
         )
         if need_ckpt:
             saved = _save_checkpoint(step)
+            last_ckpt_step = step
             print(f"[train] 检查点已写：{saved}", flush=True)
         if stop_after is not None and step >= stop_after:
             stop_reason = "stop_after"
             break
 
     # ---------------- 收尾：写 manifest / train_summary ----------------
-    wall_s = time.perf_counter() - started
+    if state.step > 0 and last_ckpt_step != state.step:
+        saved = _save_checkpoint(state.step)  # 比如 time_budget 停在非 checkpoint_every 倍数的一步
+        print(f"[train] 收尾检查点已写：{saved}", flush=True)
+    wall_s = time.perf_counter() - t_start
     peak_vram = int(torch.cuda.max_memory_allocated()) if device.startswith("cuda") else 0
     expected_samples = state.step * blocks_per_update * samples_per_block
     manifest = {
@@ -886,7 +1155,7 @@ def run_training(
         "run_id": run_id,
         "arm": arm,
         "seed": seed,
-        "strategy_version": STRATEGY_VERSION_E1,
+        "strategy_version": strategy_version,
         "updates_target": updates,
         "updates_done": state.step,
         "blocks_total": state.blocks_total,
@@ -894,6 +1163,8 @@ def run_training(
         "optimizer_updates": state.step - state.skipped_no_signal,
         "skipped_no_signal": state.skipped_no_signal,
         "stop_reason": stop_reason,
+        "time_budget_minutes": time_budget_minutes,
+        "elapsed_s": round(wall_s, 1),
         "resumed_from": resumed_from,
         "data": {
             "prompts_train": "data/prompts/train.jsonl",
@@ -901,7 +1172,11 @@ def run_training(
             "tests_version": tests_version,
         },
         "lora": lora_report,
+        "history": history_info,
         "timings": {
+            "load_s": round(load_s, 2),
+            "history_gen_s": round(hist_gen_s, 1),
+            "history_judge_s": round(hist_judge_s, 1),
             "gen_s": round(tot_gen, 1),
             "judge_s": round(tot_judge, 1),
             "update_s": round(tot_update, 1),
@@ -912,6 +1187,7 @@ def run_training(
             "samples_total": state.samples_total,
             "samples_expected": expected_samples,
             "blocks_total": state.blocks_total,
+            "history_samples": int(history_info["samples"]) if history_info else 0,
             "balanced": state.samples_total == expected_samples,
         },
     }
@@ -926,10 +1202,13 @@ def run_training(
         "blocks_total": state.blocks_total,
         "samples_total": state.samples_total,
         "skipped_no_signal": state.skipped_no_signal,
+        "elapsed_s": round(wall_s, 1),
         "pass_rate_last_steps": None,
     }
     if steps_rows:
-        summary["pass_rate_last_steps"] = round(sum(r["passes"] for r in steps_rows) / sum(r["samples"] for r in steps_rows), 4)
+        summary["pass_rate_last_steps"] = round(
+            sum(r["passes"] for r in steps_rows) / sum(r["samples"] for r in steps_rows), 4
+        )
     (out_dir / "train_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -942,15 +1221,16 @@ def run_training(
 
 
 def cmd_train(args: argparse.Namespace) -> int:
-    """`python -m budget train` 的入口（文档 09 节）。
+    """`python -m budget train` 的入口（文档 09、10 节）。
 
     例：python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17 --model-dir <权重目录>
+    支持 E1–E6 六个臂；--time-budget-minutes T 为总时长预算（到点即停，记录真实步数）。
     参数非法、缺依赖、判题 infra_error 等：打印原因并返回 1。
     """
     try:
         cfg = config.load_config(CONFIGS_DIR / "train.toml")
-        if args.arm != "E1":
-            raise ValueError(f"阶段 2 只实现了 E1 基线，收到 --arm {args.arm}")
+        if args.arm not in ARM_CONFIGS:
+            raise ValueError(f"未知 --arm {args.arm}；支持 {sorted(ARM_CONFIGS)}")
         updates = int(args.updates)
         if updates < 1:
             raise ValueError(f"--updates 必须 >= 1，收到 {updates}")
@@ -971,7 +1251,7 @@ def cmd_train(args: argparse.Namespace) -> int:
             resume_from=args.resume,
             stop_after=args.stop_after,
             max_blocks=args.max_blocks,
-            max_minutes=args.max_minutes,
+            time_budget_minutes=args.time_budget_minutes,
         )
     except (config.ConfigError, DataError, ValueError, ImportError, RuntimeError, OSError) as exc:
         print(f"[train] 失败：{exc}", file=sys.stderr)
@@ -980,13 +1260,17 @@ def cmd_train(args: argparse.Namespace) -> int:
     m = result["manifest"]
     t = m["timings"]
     print(
-        f"[train] 完成：step {m['updates_done']}/{m['updates_target']}（停止原因：{m['stop_reason']}）"
+        f"[train] 完成：{m['arm']} step {m['updates_done']}/{m['updates_target']}（停止原因：{m['stop_reason']}）"
         f" | 块 {m['blocks_total']} | 份 {m['samples_total']} | 有效更新 {m['optimizer_updates']}"
         f" | 无信号跳过 {m['skipped_no_signal']}"
     )
+    hist = m.get("history")
+    hist_str = (
+        f" | 首轮历史 {hist['samples']} 份（通过率 {hist['pass_rate']:.1%}）" if hist else ""
+    )
     print(
-        f"[train] 耗时：生成 {t['gen_s']}s 判题 {t['judge_s']}s 更新 {t['update_s']}s 总 {t['wall_s']}s"
-        f"；峰值显存 {m['peak_vram_bytes'] / 2**30:.2f} GB"
+        f"[train] 耗时：生成 {t['gen_s']}s 判题 {t['judge_s']}s 更新 {t['update_s']}s"
+        f" 总 {t['wall_s']}s{hist_str}；峰值显存 {m['peak_vram_bytes'] / 2**30:.2f} GB"
     )
     print(f"[train] 产物目录：{out_dir}")
     return 0

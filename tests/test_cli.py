@@ -11,8 +11,8 @@ import pytest
 
 from budget.__main__ import main
 
-# 文档 03–09 节约定的全部子命令
-PLANNED_COMMANDS = ["prepare", "simulate", "diagnose", "pilot", "judge", "train"]
+# 文档 03–11 节约定的全部子命令
+PLANNED_COMMANDS = ["prepare", "simulate", "diagnose", "pilot", "judge", "train", "eval"]
 
 
 def test_help_exits_zero_and_lists_all_commands(capsys):

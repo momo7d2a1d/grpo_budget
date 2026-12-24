@@ -773,9 +773,12 @@ def run_training(
                 if step == 1:
                     dev = float((torch.exp(logp_new.detach() - old_logps[i]) - 1.0).abs().max())
                     ratio_dev_step1 = dev if ratio_dev_step1 is None else max(ratio_dev_step1, dev)
-                mask = completion_mask(
+                # 掩码按标签位置（长度 L-1）算，再取与 logp 对齐的那一段：
+                # logp 对应的是被预测 token 的下标 [P, P+C)，即标签位置 [P-1, P+C-1)
+                full_mask = completion_mask(
                     s["prompt_tokens"] + s["completion_tokens"], s["prompt_tokens"], s["completion_tokens"]
-                ).to(device)
+                )
+                mask = full_mask[s["prompt_tokens"] - 1: s["prompt_tokens"] + s["completion_tokens"] - 1].to(device)
                 l_i = answer_loss(logp_new, old_logps[i], advantages[i], mask, clip_eps=clip_eps)
                 (l_i * weights[i]).backward()
                 total_loss += float(l_i.detach()) * weights[i]

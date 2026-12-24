@@ -135,6 +135,12 @@ def test_completion_mask_depends_on_lengths_only():
     # 掩码只由真实长度决定（函数没有 pad id 入参）：PAD 与 EOS 同号也不会错
 
 
+def test_completion_mask_slice_aligns_with_completion_logprobs():
+    # 训练里 logp 向量长度 = C（只算回答 token）：把标签位置掩码取 [P-1 : P+C-1] 这一段与之对齐
+    assert completion_mask(5, 3, 2)[3 - 1: 3 + 2 - 1].tolist() == [1.0, 1.0]
+    assert completion_mask(7, 3, 2)[3 - 1: 3 + 2 - 1].tolist() == [1.0, 1.0]
+
+
 # ---------------------------------------------------------------------------
 # 三层聚合与微批量切分（题组等权）
 # ---------------------------------------------------------------------------

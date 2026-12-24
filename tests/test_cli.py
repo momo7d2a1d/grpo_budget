@@ -50,7 +50,6 @@ def test_version_prints_version(capsys):
 @pytest.mark.parametrize(
     "argv",
     [
-        ["judge", "--run-id", "x", "--backend", "isolated"],
         ["train", "--arm", "E1", "--run-id", "smoke17"],
     ],
 )

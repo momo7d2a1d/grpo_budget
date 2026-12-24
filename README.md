@@ -36,7 +36,7 @@ python -m pip install -e ".[dev]"
 | `python -m budget simulate --seed 1224 --blocks 2` | 模拟闭环：选题、补采、判题、记账 | 可用 |
 | `python -m budget diagnose --run-id <id>` | 运行诊断（目前支持模拟运行） | 可用 |
 | `python -m budget pilot --tasks 10 --dry-run` / `--execute --run-id pilot10` | 10 题预实验（`--execute` 需 GPU 与 `--model-dir`） | 可用 |
-| `python -m budget judge --run-id pilot10 --backend isolated` | 批量判题 | 阶段 1 |
+| `python -m budget judge --run-id pilot10 --backend isolated` | 批量判题（本机 Docker 一次性容器；`--self-test` 跑 last_nonnegative 自检） | 可用 |
 | `python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17` | 单卡训练 | 阶段 2 |
 
 未实现的子命令返回退出码 3 并提示所属里程碑（argparse 的参数错误是退出码 2）。
@@ -90,7 +90,9 @@ grpo_budget/
 │   ├── data.py             获取、划分、签名、题面与判题分离（M2）
 │   ├── policy.py           选题 A 与追加 B 的纯函数（M3）
 │   ├── rollout.py          生成器：MockRollout + RealRollout（Qwen3.5-2B，S1-1）
-│   ├── judge.py            判题：MockJudge 已实现；隔离判题（阶段 1）
+│   ├── judge.py            判题：MockJudge + 解析器 / IsolatedJudge / 自检 / 批量判题（S1-3）
+│   ├── sandbox.py          一次性 Docker 容器执行器（隔离判题，S1-3）
+│   ├── sandbox_runner.py   容器内运行的判题小程序（S1-3）
 │   ├── simulate.py         模拟闭环：选题/补采/记账/落盘 + simulate 命令（M4）
 │   ├── pilot.py            10 题预实验：dry-run 检查 + 真实生成落盘（S1-2）
 │   ├── trainer.py          优势、损失、更新、恢复（阶段 2）

@@ -5,7 +5,7 @@
 - simulate (M4 已实现) 无 GPU 模拟闭环：选题 -> 补采 -> 判题 -> 记账
 - diagnose (M4 已实现) 对运行目录做统计诊断（目前支持模拟运行）
 - pilot    (S1-2 已实现) 10 题预实验：dry-run 检查 / 真实生成落盘（--execute 需 GPU）
-- judge    (阶段 1) 对运行目录批量判题（mock / isolated 后端）
+- judge    (S1-3 已实现) 批量判题（mock / isolated 容器）与 last_nonnegative 自检
 - train    (阶段 2) 单卡 GRPO 训练
 
 已实现的子命令真正执行；未实现的子命令先声明参数契约，
@@ -20,6 +20,7 @@ import sys
 from budget import __version__
 from budget.data import cmd_prepare
 from budget.eval import cmd_diagnose
+from budget.judge import cmd_judge
 from budget.pilot import cmd_pilot
 from budget.simulate import cmd_simulate
 
@@ -75,12 +76,14 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--execute", action="store_true", help="真实运行并写入独立目录")
     p.set_defaults(handler=cmd_pilot)
 
-    # ---- judge（阶段 1）：文档 05 节 ----
-    p = sub.add_parser("judge", help="对运行目录中的生成结果批量判题（阶段 1 实现）")
-    p.add_argument("--run-id", required=True, help="运行编号")
+    # ---- judge（S1-3 已实现）：文档 05 节 ----
+    p = sub.add_parser("judge", help="批量判题（isolated 容器 / mock）或跑 last_nonnegative 自检")
+    p.add_argument("--run-id", default=None, help="运行编号（批量判题时必填；对应 runs/real/<run-id>/）")
     p.add_argument("--backend", choices=["mock", "isolated"], default="mock",
-                   help="判题后端（默认 mock）")
-    p.set_defaults(handler=lambda _args: _not_implemented("judge", "阶段 1"))
+                   help="判题后端（默认 mock；真实判题用 isolated）")
+    p.add_argument("--self-test", action="store_true", help="跑文档 05 节自检（需 --backend isolated）")
+    p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/real）")
+    p.set_defaults(handler=cmd_judge)
 
     # ---- train（阶段 2）：文档 09 节 ----
     p = sub.add_parser("train", help="单卡 GRPO 训练（阶段 2 实现）")

@@ -39,12 +39,17 @@ def load_eval_summary(
     if not path.exists():
         return None
     doc = json.loads(path.read_text(encoding="utf-8"))
-    return {
+    out = {
         "label": label,
         "n": doc.get("n"),
         "passed": doc.get("passed"),
         "pass_rate": doc.get("pass_rate"),
     }
+    if doc.get("step") is not None:
+        out["step"] = int(doc["step"])        # 时间点评测产物会记录实际评测的步号
+    if doc.get("frac") is not None:
+        out["frac"] = str(doc["frac"])
+    return out
 
 
 def _signal_summary(steps: list[dict[str, Any]]) -> dict[str, Any]:
@@ -133,9 +138,15 @@ def build_run_report(
 
     time_points: list[dict[str, Any]] = []
     for key in FRAC_KEYS:
-        step = picks.get(key)
+        ev = load_eval_summary(eval_root, f"{run_id}-t{key}", split)
+        # 检查点每 checkpoint_every 步才存：评测产物里记的 step 才是真正评测的完整检查点；
+        # 没有评测产物时退回到「未超过上限的最后一步」的估算（仅用于展示）。
+        if ev is not None and ev.get("step") is not None:
+            step: int | None = int(ev["step"])
+        else:
+            step = picks.get(key)
         if step is None:
-            time_points.append({"frac": key, "step": None, "hours": None, "cum_tokens": None, "eval": None})
+            time_points.append({"frac": key, "step": None, "hours": None, "cum_tokens": None, "eval": ev})
             continue
         row = by_step_row.get(step, {})
         es = float(row.get("elapsed_s") or 0.0)
@@ -145,7 +156,7 @@ def build_run_report(
             "elapsed_s": es,
             "hours": round(es / 3600.0, 3),
             "cum_tokens": cum_at_step.get(step),
-            "eval": load_eval_summary(eval_root, f"{run_id}-t{key}", split),
+            "eval": ev,
         })
 
     elapsed_s = float(manifest.get("elapsed_s") or (curve[-1]["elapsed_s"] if curve else 0.0))

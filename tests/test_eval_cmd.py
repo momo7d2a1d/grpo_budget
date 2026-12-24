@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from budget.__main__ import main
-from budget.eval import load_split, pick_time_steps, summarize_eval_rows
+from budget.eval import available_checkpoint_steps, load_split, pick_time_steps, summarize_eval_rows
 
 
 def test_load_split_counts_and_alignment():
@@ -50,6 +50,32 @@ def test_pick_time_steps_with_large_history_time():
     picks = pick_time_steps(rows, 90.0)          # T=5400s：25%=1350 < 1800 → None
     assert picks["25"] is None
     assert picks["50"] == 4 and picks["75"] == 4 and picks["100"] == 4
+
+
+def test_pick_time_steps_with_available_checkpoints():
+    # 检查点每 5 步才存（step-5,10,...）：时间点只能在真正存了检查点的步里挑
+    rows = [{"step": s, "elapsed_s": s * 72.2} for s in range(1, 76)]   # 75 步共 5415s（像 E1 的 5408s）
+    # T=90min=5400s：全步里是 19/38/56/74，可用检查点里只能是 15/35/55/70（75 已超 5400）
+    picks = pick_time_steps(rows, 90.0, available_steps=set(range(5, 76, 5)))
+    assert picks == {"25": 15, "50": 35, "75": 55, "100": 70}
+    # 可用步里没有满足上限的 → None（不拿超限的检查点凑数）
+    picks2 = pick_time_steps([{"step": 10, "elapsed_s": 722.0}], 10.0, available_steps=[10])
+    assert all(v is None for v in picks2.values())
+    picks3 = pick_time_steps(
+        [{"step": 10, "elapsed_s": 722.0}, {"step": 11, "elapsed_s": 800.0}], 15.0, available_steps=[10],
+    )                                   # T=900s：25/50/75% 都早于 722s → None；100%=900 ≥ 722 → 10
+    assert picks3 == {"25": None, "50": None, "75": None, "100": 10}
+
+
+def test_available_checkpoint_steps(tmp_path):
+    for name, has_adapter in [("step-5", True), ("step-10", True), ("step-7", False)]:
+        d = tmp_path / "checkpoints" / name
+        if has_adapter:
+            (d / "adapter").mkdir(parents=True)
+        else:
+            d.mkdir(parents=True)
+    assert available_checkpoint_steps(tmp_path) == [5, 10]
+    assert available_checkpoint_steps(tmp_path / "nonexistent") == []
 
 
 def test_summarize_eval_rows():

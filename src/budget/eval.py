@@ -537,20 +537,44 @@ def pick_time_steps(
     steps_rows: list[dict[str, Any]],
     time_budget_minutes: float,
     fractions: tuple[float, ...] = (0.25, 0.5, 0.75, 1.0),
+    available_steps: set[int] | list[int] | None = None,
 ) -> dict[str, int | None]:
     """按总时长预算 T 的 25/50/75/100% 时间点挑检查点（§11）。
 
     每个时间点取「累计 elapsed_s 不超过 f·T 的最后一步」（完整检查点）；
     没有任何一步满足时给 None（如实缺省，不拿预算上限当达标时间）。
+    available_steps 给出「实际存了检查点的步号」时（检查点每 checkpoint_every 步才存），
+    只在这些步里挑（§11：每个时间点选择未超过上限的最后一份**完整检查点**）。
     返回 {"25": step|None, "50": ..., "75": ..., "100": ...}（键是百分比）。
     """
     t_s = float(time_budget_minutes) * 60.0
+    allowed = None if available_steps is None else {int(s) for s in available_steps}
     picks: dict[str, int | None] = {}
     for f in fractions:
         limit = f * t_s
-        ok = [int(r["step"]) for r in steps_rows if float(r.get("elapsed_s", 0.0)) <= limit + 1e-9]
+        ok = [
+            int(r["step"]) for r in steps_rows
+            if float(r.get("elapsed_s", 0.0)) <= limit + 1e-9
+            and (allowed is None or int(r["step"]) in allowed)
+        ]
         picks[str(int(round(f * 100)))] = max(ok) if ok else None
     return picks
+
+
+def available_checkpoint_steps(run_dir: str | Path) -> list[int]:
+    """运行目录下真正存了检查点（含 adapter/）的步号列表（升序）。"""
+    ckpt_root = Path(run_dir) / "checkpoints"
+    if not ckpt_root.is_dir():
+        return []
+    out: list[int] = []
+    for d in ckpt_root.glob("step-*"):
+        if not (d / "adapter").exists():
+            continue
+        try:
+            out.append(int(d.name.split("-")[1]))
+        except (IndexError, ValueError):
+            continue
+    return sorted(out)
 
 
 def summarize_eval_rows(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -583,6 +607,7 @@ def run_eval(
     batch_size: int = 8,
     max_new_tokens: int = 384,
     judge: Any | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """在 validation / test 划分上评测一次：贪心、同一提示模板、每题只计一次。
 
@@ -675,6 +700,8 @@ def run_eval(
         "adapter": str(adapter_dir) if adapter_dir is not None else None,
         "model_dir": str(model_dir),
     })
+    if extra:
+        summary.update(extra)
     out_root = Path(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
     (out_root / f"{label}--{split}.jsonl").write_text(
@@ -708,8 +735,15 @@ def cmd_eval(args: argparse.Namespace) -> int:
             steps_path = run_dir / "steps.jsonl"
             if not steps_path.exists():
                 raise DataError(f"找不到 {steps_path}；先跑 train 再评测")
-            picks = pick_time_steps(_read_jsonl(steps_path), float(args.time_budget_minutes))
-            print(f"[eval] {args.run_id} 时间点（T={args.time_budget_minutes} 分钟）-> 步：{picks}", flush=True)
+            # 检查点每 checkpoint_every 步才存：只在真正存了检查点的步里挑「未超过上限的最后一步」
+            available = available_checkpoint_steps(run_dir)
+            picks = pick_time_steps(
+                _read_jsonl(steps_path), float(args.time_budget_minutes), available_steps=available,
+            )
+            print(
+                f"[eval] {args.run_id} 时间点（T={args.time_budget_minutes} 分钟，"
+                f"可用检查点 {len(available)} 个）-> 步：{picks}", flush=True,
+            )
             for frac, step in picks.items():
                 if step is None:
                     print(f"[eval] {frac}% 时间点：没有可用的完整检查点，跳过")
@@ -721,6 +755,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
                 summary = run_eval(
                     model_dir=args.model_dir, split=args.split, label=label, out_root=out_root,
                     adapter_dir=adapter, batch_size=batch_size, max_new_tokens=max_new_tokens,
+                    extra={"frac": frac, "step": int(step)},
                 )
                 print(
                     f"[eval] {label}: step-{step} {args.split} 通过 {summary['passed']}/{summary['n']}"

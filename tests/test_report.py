@@ -115,6 +115,22 @@ def test_build_run_report_missing_run_raises(tmp_path):
         build_run_report("no-such", runs_root=tmp_path / "real", eval_root=tmp_path / "eval")
 
 
+def test_report_prefers_eval_step_over_pick(tmp_path):
+    # 检查点每 checkpoint_every 步才存：评测产物里的 step 才是真正评测的完整检查点
+    _make_run(tmp_path, "e4-s17", eval_rates={"50": 0.5})
+    p = tmp_path / "eval" / "e4-s17-t50--validation.summary.json"
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    doc["step"] = 1
+    doc["frac"] = "50"
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    rep = build_run_report(
+        "e4-s17", runs_root=tmp_path / "real", eval_root=tmp_path / "eval", time_budget_minutes=90.0,
+    )
+    tp = {x["frac"]: x for x in rep["time_points"]}
+    assert tp["50"]["step"] == 1 and tp["50"]["eval"]["step"] == 1
+    assert tp["50"]["cum_tokens"] == 400 + 16 * 50       # 第 1 步的累计 token（历史 400）
+
+
 def test_threshold_first_hit_and_savings(tmp_path):
     # 基线 E1：50% 时间点达标；E4：75% 时间点才达标 → 节约 = 1 − 67.5/45 = −0.5（更慢）
     _make_run(tmp_path, "e1-s17", arm="E1", with_history=False,

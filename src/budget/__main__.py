@@ -8,6 +8,7 @@
 - judge    (S1-3 已实现) 批量判题（mock / isolated 容器）与 last_nonnegative 自检
 - train    (阶段 2/3 已实现) 单卡 GRPO 训练（E1–E6 多臂；--time-budget-minutes 同卡时）
 - eval     (阶段 3 已实现) 基座/检查点评测：贪心、同模板、每题一次（validation / test）
+- report   (阶段 3 已实现) 同卡时汇总：时间点成绩、达标用时、资源总账（读 runs/real 与 runs/eval）
 
 参数错误由 argparse 以退出码 2 结束；各子命令的失败返回 1。
 """
@@ -22,6 +23,7 @@ from budget.data import cmd_prepare
 from budget.eval import cmd_diagnose, cmd_eval
 from budget.judge import cmd_judge
 from budget.pilot import cmd_pilot
+from budget.report import cmd_report
 from budget.simulate import cmd_simulate
 from budget.trainer import cmd_train
 
@@ -107,6 +109,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-new-tokens", type=int, default=384, help="每题最多生成的新 token 数（默认 384）")
     p.add_argument("--out-root", default=None, help="评测输出根目录（默认仓库 runs/eval）")
     p.set_defaults(handler=cmd_eval)
+
+    # ---- report（阶段 3 已实现）：文档 11 节 ----
+    p = sub.add_parser("report", help="同卡时汇总：时间点成绩、达标用时、资源总账（读 runs/real 与 runs/eval）")
+    p.add_argument("--run-ids", required=True, help="逗号分隔的运行编号（如 e1-s17,e2-s17,...）")
+    p.add_argument("--time-budget-minutes", type=float, default=90.0, help="总时长预算 T（分钟；默认 90）")
+    p.add_argument("--split", choices=["validation", "test"], default="validation", help="评测划分（默认 validation）")
+    p.add_argument("--threshold", type=float, default=None, help="次指标验证通过率阈值（如 0.6）；给出才计算首次达标时间")
+    p.add_argument("--baseline", default=None, help="达标节约比例的基线 run-id（需 --threshold）")
+    p.add_argument("--runs-root", default=None, help="训练运行根目录（默认仓库 runs/real）")
+    p.add_argument("--eval-root", default=None, help="评测输出根目录（默认仓库 runs/eval）")
+    p.add_argument("--json-out", default=None, help="把完整报告另存为 JSON 路径")
+    p.set_defaults(handler=cmd_report)
 
     return parser
 

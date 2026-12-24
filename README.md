@@ -39,6 +39,7 @@ python -m pip install -e ".[dev]"
 | `python -m budget judge --run-id pilot10 --backend isolated` | 批量判题（本机 Docker 一次性容器；`--self-test` 跑 last_nonnegative 自检） | 可用 |
 | `python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17` | 单卡 GRPO 训练（E1–E6 多臂；需 GPU 与 `--model-dir`） | 可用 |
 | `python -m budget eval --split validation --model-dir <M> [--run-id <id> --step N]` | 基座/检查点评测（贪心、同模板、每题一次） | 可用 |
+| `python -m budget report --run-ids e1-s17,... --time-budget-minutes 90` | 同卡时汇总：验证时间点成绩、达标用时、资源总账 | 可用 |
 
 未实现的子命令返回退出码 3 并提示所属里程碑（argparse 的参数错误是退出码 2）。
 
@@ -121,19 +122,26 @@ python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17 \
 
 ```bash
 # 云端：T=90 分钟总时长（端到端含加载/首轮历史），到点即停；--updates 给足，让 T 生效
+# 注意 --max-blocks 也要给足：默认 60 块=30 步，会在 T 之前先停（stop_reason=max_blocks）
 python -m budget train --arm E4 --seed 17 --updates 200 --run-id e4-s17 \
-  --model-dir <权重目录> --time-budget-minutes 90
+  --model-dir <权重目录> --time-budget-minutes 90 --max-blocks 400
 # 评测：基座 E0 / 单个检查点 / 时间点批量
 python -m budget eval --split validation --model-dir <权重目录> --label e0
 python -m budget eval --split validation --model-dir <权重目录> --run-id e4-s17 --step 20
 python -m budget eval --split validation --model-dir <权重目录> --run-id e4-s17 \
   --time-points --time-budget-minutes 90        # 25/50/75/100% 各取「未超过上限的最后一步」
+# 汇总（本机，读 runs/real 与 runs/eval 拷回的产物）：时间点成绩 / 达标用时 / 资源总账
+python -m budget report --run-ids e1-s17,e2-s17,e3-s17,e4-s17,e5-s17,e6-s17 \
+  --time-budget-minutes 90 --threshold 0.6 --baseline e1-s17
 ```
 
 - 臂：E1 均匀 2题×4；E2 均匀 1题×8；E3 A（fixed, 20% 探索）；E4 A（cumulative）；E5 均匀+B；E6 A（cumulative）+B。
   E3–E6 先建**首轮历史**（119 题 × 4 份 = 476 份，计入该臂预算；同 seed 各臂共享起点、成本照计）。
 - 评测：贪心、同一提示模板、每题只计一次；验证 42 题（画曲线/选配置），测试 257 题（配置锁定后一次）；
   输出 `runs/eval/<label>--<split>.{jsonl,summary.json}`（`runs/eval/` 不入库）。
+- 汇总口径：时间点取「累计 elapsed_s 不超过 f·T 的最后一步」，该步没有评测产物记「未评」、
+  没有任何一步满足记「—」（如 E3–E6 的 25% 常在首轮历史内）；token 曲线按 completion_tokens 求和
+  （首轮历史 + 到该步的训练样本）；达标节约比例只在两组都达标时有定义。
 
 ## 目录结构
 
@@ -154,7 +162,8 @@ grpo_budget/
 │   ├── simulate.py         模拟闭环：选题/补采/记账/落盘 + simulate 命令（M4）
 │   ├── pilot.py            10 题预实验：dry-run 检查 + 真实生成落盘（S1-2）
 │   ├── trainer.py          GRPO 训练器：E1–E6 多臂 / 优势 / 裁剪损失 / LoRA / 检查点恢复（阶段 2–3）
-│   └── eval.py             聚合指标与 diagnose 命令（模拟 + 预实验诊断，S1-4）
+│   ├── eval.py             聚合指标与 diagnose 命令（模拟 + 预实验诊断，S1-4）；eval 子命令（阶段 3）
+│   └── report.py           同卡时汇总：时间点成绩、达标用时、资源总账（阶段 3）
 ├── data/                   数据产物：manifest.json、prompts/、tests/、exclusions.csv、review.jsonl、raw/
 ├── tests/                  确定性样例与离线测试
 └── runs/                   运行记录：模拟在 runs/sim/<run-id>/，真实运行以后在 runs/real/

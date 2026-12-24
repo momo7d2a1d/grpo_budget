@@ -1,4 +1,4 @@
-"""CLI 的离线测试（M1 起；现在 6 个子命令全部已实现）。
+"""CLI 的离线测试（M1 起；现在 8 个子命令全部已实现）。
 
 覆盖：
 - `python -m budget --help` 正常退出并列出全部子命令；
@@ -11,8 +11,8 @@ import pytest
 
 from budget.__main__ import main
 
-# 文档 03–11 节约定的全部子命令
-PLANNED_COMMANDS = ["prepare", "simulate", "diagnose", "pilot", "judge", "train", "eval"]
+# 文档 03–11 节约定的全部子命令（report 为阶段 3 汇总）
+PLANNED_COMMANDS = ["prepare", "simulate", "diagnose", "pilot", "judge", "train", "eval", "report"]
 
 
 def test_help_exits_zero_and_lists_all_commands(capsys):

@@ -14,6 +14,7 @@ venv/
 runs/**/checkpoints/
 runs/**/raw/
 *.log
+*.parquet
 
 # 凭据与本机环境文件
 .env

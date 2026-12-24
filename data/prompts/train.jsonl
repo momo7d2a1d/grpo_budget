@@ -1,0 +1,119 @@
+{"task_id": 786, "prompt": "Write a function to locate the right insertion point for a specified value in sorted order.", "signature": "def right_insertion(a, x):"}
+{"task_id": 602, "prompt": "Write a python function to find the first repeated character in a given string.", "signature": "def first_repeated_char(str1):"}
+{"task_id": 626, "prompt": "Write a python function to find the area of the largest triangle that can be inscribed in a semicircle with a given radius.", "signature": "def triangle_area(r):"}
+{"task_id": 773, "prompt": "Write a function to find the occurrence and position of the substrings within a string. Return None if there is no match.", "signature": "def occurance_substring(text, pattern):"}
+{"task_id": 754, "prompt": "We say that an element is common for lists l1, l2, l3 if it appears in all three lists under the same index. Write a function to find common elements from three lists. The function should return a list.", "signature": "def extract_index_list(l1, l2, l3):"}
+{"task_id": 627, "prompt": "Write a python function to find the smallest missing number from a sorted list of natural numbers.", "signature": "def find_First_Missing(array, start=0, end=None):"}
+{"task_id": 728, "prompt": "Write a function takes as input two lists [a_1,...,a_n], [b_1,...,b_n] and returns [a_1+b_1,...,a_n+b_n].", "signature": "def sum_list(lst1, lst2):"}
+{"task_id": 611, "prompt": "Write a function which given a matrix represented as a list of lists returns the max of the n'th column.", "signature": "def max_of_nth(test_list, N):"}
+{"task_id": 765, "prompt": "Write a function to find nth polite number. geeksforgeeks.org/n-th-polite-number/", "signature": "def is_polite(n):"}
+{"task_id": 766, "prompt": "Write a function to return a list of all pairs of consecutive items in a given list.", "signature": "def pair_wise(l1):"}
+{"task_id": 756, "prompt": "Write a function that matches a string that has an 'a' followed by one or more 'b's. https://www.w3resource.com/python-exercises/re/python-re-exercise-3.php", "signature": "def text_match_zero_one(text):"}
+{"task_id": 725, "prompt": "Write a function to extract values between quotation marks \" \" of the given string.", "signature": "def extract_quotation(text1):"}
+{"task_id": 612, "prompt": "Write a python function which takes a list of lists, where each sublist has two elements, and returns a list of two lists where the first list has the first element of each sublist and the second one has the second.", "signature": "def merge(lst):"}
+{"task_id": 746, "prompt": "Write a function to find area of a sector. The function takes the radius and angle as inputs. Function should return None if the angle is larger than 360 degrees.", "signature": "def sector_area(r, a):"}
+{"task_id": 755, "prompt": "Write a function to find the second smallest number in a list.", "signature": "def second_smallest(numbers):"}
+{"task_id": 736, "prompt": "Write a function to locate the left insertion point for a specified value in sorted order. https://www.w3resource.com/python-exercises/data-structures-and-algorithms/python-data-structure-exercise-24.php", "signature": "def left_insertion(a, x):"}
+{"task_id": 608, "prompt": "Write a python function to find nth bell number.", "signature": "def bell_Number(n):"}
+{"task_id": 772, "prompt": "Write a function to remove all the words with k length in the given string.", "signature": "def remove_length(test_str, K):"}
+{"task_id": 745, "prompt": "Write a function to find numbers within a given range from startnum ti endnum where every number is divisible by every digit it contains. https://www.w3resource.com/python-exercises/lambda/python-lambda-exercise-24.php", "signature": "def divisible_by_digits(startnum, endnum):"}
+{"task_id": 739, "prompt": "Write a python function to find the index of smallest triangular number with n digits. https://www.geeksforgeeks.org/index-of-smallest-triangular-number-with-n-digits/", "signature": "def find_Index(n):"}
+{"task_id": 798, "prompt": "Write a python function to find the sum of an array.", "signature": "def _sum(arr):"}
+{"task_id": 781, "prompt": "Write a python function to check whether the count of divisors is even. https://www.w3resource.com/python-exercises/basic/python-basic-1-exercise-24.php", "signature": "def count_divisors(n):"}
+{"task_id": 793, "prompt": "Write a python function to find the last position of an element in a sorted array.", "signature": "def last(arr, x):"}
+{"task_id": 780, "prompt": "Write a function to find the combinations of sums with tuples in the given tuple list. https://www.geeksforgeeks.org/python-combinations-of-sum-with-tuples-in-tuple-list/", "signature": "def find_combinations(test_list):"}
+{"task_id": 604, "prompt": "Write a function to reverse words seperated by spaces in a given string.", "signature": "def reverse_words(s):"}
+{"task_id": 731, "prompt": "Write a function to find the lateral surface area of a cone given radius r and the height h.", "signature": "def lateralsurface_cone(r, h):"}
+{"task_id": 809, "prompt": "Write a function to check if each element of second tuple is smaller than its corresponding element in the first tuple.", "signature": "def check_smaller(test_tup1, test_tup2):"}
+{"task_id": 788, "prompt": "Write a function to create a new tuple from the given string and list.", "signature": "def new_tuple(test_list, test_str):"}
+{"task_id": 805, "prompt": "Write a function that returns the list in a list of lists whose sum of elements is the highest.", "signature": "def max_sum_list(lists):"}
+{"task_id": 628, "prompt": "Write a function to replace all spaces in the given string with '%20'.", "signature": "def replace_spaces(string):"}
+{"task_id": 641, "prompt": "Write a function to find the nth nonagonal number.", "signature": "def is_nonagonal(n):"}
+{"task_id": 785, "prompt": "Write a function to convert tuple string to integer tuple.", "signature": "def tuple_str_int(test_str):"}
+{"task_id": 742, "prompt": "Write a function to caluclate the area of a tetrahedron.", "signature": "def area_tetrahedron(side):"}
+{"task_id": 620, "prompt": "Write a function to find the size of the largest subset of a list of numbers so that every pair is divisible.", "signature": "def largest_subset(a):"}
+{"task_id": 629, "prompt": "Write a python function to find even numbers from a list of numbers.", "signature": "def Split(list):"}
+{"task_id": 618, "prompt": "Write a function to divide two lists element wise.", "signature": "def div_list(nums1, nums2):"}
+{"task_id": 638, "prompt": "Write a function to calculate the wind chill index rounded to the next integer given the wind velocity in km/h and a temperature in celsius.", "signature": "def wind_chill(v, t):"}
+{"task_id": 723, "prompt": "The input is defined as two lists of the same length. Write a function to count indices where the lists have the same values.", "signature": "def count_same_pair(nums1, nums2):"}
+{"task_id": 800, "prompt": "Write a function to remove all whitespaces from a string.", "signature": "def remove_all_spaces(text):"}
+{"task_id": 632, "prompt": "Write a python function to move all zeroes to the end of the given list.", "signature": "def move_zero(num_list):"}
+{"task_id": 808, "prompt": "Write a function to check if the given tuples contain the k or not.", "signature": "def check_K(test_tup, K):"}
+{"task_id": 763, "prompt": "Write a python function to find the minimum difference between any two elements in a given array. https://www.geeksforgeeks.org/find-minimum-difference-pair/", "signature": "def find_min_diff(arr, n):"}
+{"task_id": 730, "prompt": "Write a function to remove consecutive duplicates of a given list.", "signature": "def consecutive_duplicates(nums):"}
+{"task_id": 640, "prompt": "Write a function to remove the parenthesis and what is inbetween them from a string.", "signature": "def remove_parenthesis(items):"}
+{"task_id": 750, "prompt": "Write a function to add the given tuple to the given list.", "signature": "def add_tuple(test_list, test_tup):"}
+{"task_id": 721, "prompt": "Given a square matrix of size N*N given as a list of lists, where each cell is associated with a specific cost. A path is defined as a specific sequence of cells that starts from the top-left cell move only right or down and ends on bottom right cell. We want to find a path with the maximum average over all existing paths. Average is computed as total cost divided by the number of cells visited in the path.", "signature": "def maxAverageOfPath(cost):"}
+{"task_id": 631, "prompt": "Write a function to replace whitespaces with an underscore and vice versa in a given string.", "signature": "def replace_spaces(text):"}
+{"task_id": 776, "prompt": "Write a function to count those characters which have vowels as their neighbors in the given string.", "signature": "def count_vowels(test_str):"}
+{"task_id": 605, "prompt": "Write a function to check if the given integer is a prime number.", "signature": "def prime_num(num):"}
+{"task_id": 762, "prompt": "Write a function to check whether the given month number contains 30 days or not. Months are given as number from 1 to 12.", "signature": "def check_monthnumber_number(monthnum3):"}
+{"task_id": 635, "prompt": "Write a function to sort the given list.", "signature": "def heap_sort(iterable):"}
+{"task_id": 794, "prompt": "Write a function that matches a string that has an 'a' followed by anything, ending in 'b'.", "signature": "def text_starta_endb(text):"}
+{"task_id": 741, "prompt": "Write a python function to check whether all the characters are same or not.", "signature": "def all_Characters_Same(s):"}
+{"task_id": 806, "prompt": "Write a function to find maximum run of uppercase characters in the given string.", "signature": "def max_run_uppercase(test_str):"}
+{"task_id": 639, "prompt": "Write a function to sum the length of the names of a given list of names after removing the names that start with a lowercase letter.", "signature": "def sample_nam(sample_names):"}
+{"task_id": 749, "prompt": "Write a function to sort a given list of strings of numbers numerically. https://www.geeksforgeeks.org/python-sort-numeric-strings-in-a-list/", "signature": "def sort_numeric_strings(nums_str):"}
+{"task_id": 726, "prompt": "Write a function that takes as input a tuple of numbers (t_1,...,t_{N+1}) and returns a tuple of length N where the i-th element of the tuple is equal to t_i * t_{i+1}.", "signature": "def multiply_elements(test_tup):"}
+{"task_id": 758, "prompt": "Write a function to count lists within a list. The function should return a dictionary where every list is converted to a tuple and the value of such tuple is the number of its occurencies in the original list.", "signature": "def unique_sublists(list1):"}
+{"task_id": 614, "prompt": "Write a function to find the cumulative sum of all the values that are present in the given tuple list.", "signature": "def cummulative_sum(test_list):"}
+{"task_id": 633, "prompt": "Write a python function to find the sum of xor of all pairs of numbers in the given list.", "signature": "def pair_xor_Sum(arr, n):"}
+{"task_id": 630, "prompt": "Write a function to extract all the adjacent coordinates of the given coordinate tuple.", "signature": "def get_coordinates(test_tup):"}
+{"task_id": 799, "prompt": "Write a function to that rotate left bits by d bits a given number. We assume that the number is 32 bit.", "signature": "def left_rotate(n, d):"}
+{"task_id": 637, "prompt": "Write a function to check whether the given amount has no profit and no loss", "signature": "def noprofit_noloss(actual_cost, sale_amount):"}
+{"task_id": 787, "prompt": "Write a function that matches a string that has an a followed by three 'b'.", "signature": "def text_match_three(text):"}
+{"task_id": 616, "prompt": "Write a function which takes two tuples of the same length and performs the element wise modulo.", "signature": "def tuple_modulo(test_tup1, test_tup2):"}
+{"task_id": 775, "prompt": "Write a python function to check whether every odd index contains odd numbers of a given list.", "signature": "def odd_position(nums):"}
+{"task_id": 720, "prompt": "Write a function to add a dictionary to the tuple. The output should be a tuple.", "signature": "def add_dict_to_tuple(test_tup, test_dict):"}
+{"task_id": 748, "prompt": "Write a function to put spaces between words starting with capital letters in a given string.", "signature": "def capital_words_spaces(str1):"}
+{"task_id": 760, "prompt": "Write a python function to check whether a list of numbers contains only one distinct element or not.", "signature": "def unique_Element(arr):"}
+{"task_id": 722, "prompt": "The input is given as - a dictionary with a student name as a key and a tuple of float (student_height, student_weight) as a value, - minimal height, - minimal weight. Write a function to filter students that have height and weight above the minimum.", "signature": "def filter_data(students, h, w):"}
+{"task_id": 753, "prompt": "Write a function to find minimum k records from tuple list. https://www.geeksforgeeks.org/python-find-minimum-k-records-from-tuple-list/ - in this case a verbatim copy of test cases", "signature": "def min_k(test_list, K):"}
+{"task_id": 747, "prompt": "Write a function to find the longest common subsequence for the given three string sequence. https://www.geeksforgeeks.org/lcs-longest-common-subsequence-three-strings/", "signature": "def lcs_of_three(X, Y, Z):"}
+{"task_id": 607, "prompt": "Write a function to search a string for a regex pattern. The function should return the matching subtring, a start index and an end index.", "signature": "def find_literals(text, pattern):"}
+{"task_id": 623, "prompt": "Write a function to compute the n-th power of each number in a list.", "signature": "def nth_nums(nums, n):"}
+{"task_id": 778, "prompt": "Write a function to pack consecutive duplicates of a given list elements into sublists.", "signature": "def pack_consecutive_duplicates(list1):"}
+{"task_id": 735, "prompt": "Write a python function to toggle bits of the number except the first and the last bit. https://www.geeksforgeeks.org/toggle-bits-number-expect-first-last-bits/", "signature": "def toggle_middle_bits(n):"}
+{"task_id": 764, "prompt": "Write a python function to count number of digits in a given string.", "signature": "def number_ctr(str):"}
+{"task_id": 767, "prompt": "Write a python function to count the number of pairs whose sum is equal to ‘sum’. The funtion gets as input a list of numbers and the sum,", "signature": "def get_pairs_count(arr, sum):"}
+{"task_id": 771, "prompt": "Write a function to check if the given expression is balanced or not. https://www.geeksforgeeks.org/check-for-balanced-parentheses-in-an-expression/", "signature": "def check_expression(exp):"}
+{"task_id": 757, "prompt": "Write a function to count the pairs of reverse strings in the given string list. https://www.geeksforgeeks.org/python-program-to-count-the-pairs-of-reverse-strings/", "signature": "def count_reverse_pairs(test_list):"}
+{"task_id": 610, "prompt": "Write a python function which takes a list and returns a list with the same elements, but the k'th element removed.", "signature": "def remove_kth_element(list1, L):"}
+{"task_id": 751, "prompt": "Write a function to check if the given array represents min heap or not. https://www.geeksforgeeks.org/how-to-check-if-a-given-array-represents-a-binary-heap/", "signature": "def check_min_heap(arr):"}
+{"task_id": 732, "prompt": "Write a function to replace all occurrences of spaces, commas, or dots with a colon.", "signature": "def replace_specialchar(text):"}
+{"task_id": 738, "prompt": "Write a function to calculate the geometric sum of n-1. https://www.w3resource.com/python-exercises/data-structures-and-algorithms/python-recursion-exercise-9.php", "signature": "def geometric_sum(n):"}
+{"task_id": 803, "prompt": "Write a function to check whether the given number is a perfect square or not. https://www.geeksforgeeks.org/check-if-given-number-is-perfect-square-in-cpp/", "signature": "def is_perfect_square(n):"}
+{"task_id": 603, "prompt": "Write a function to get all lucid numbers smaller than or equal to a given integer.", "signature": "def get_ludic(n):"}
+{"task_id": 783, "prompt": "Write a function to convert rgb color to hsv color. https://www.geeksforgeeks.org/program-change-rgb-color-model-hsv-color-model/", "signature": "def rgb_to_hsv(r, g, b):"}
+{"task_id": 790, "prompt": "Write a python function to check whether every even index contains even numbers of a given list.", "signature": "def even_position(nums):"}
+{"task_id": 744, "prompt": "Write a function to check if the given tuple has any none value or not.", "signature": "def check_none(test_tup):"}
+{"task_id": 796, "prompt": "Write function to find the sum of all items in the given dictionary.", "signature": "def return_sum(dict):"}
+{"task_id": 737, "prompt": "Write a function to check whether the given string is starting with a vowel or not using regex.", "signature": "def check_str(string):"}
+{"task_id": 752, "prompt": "Write a function to find the nth jacobsthal number. https://www.geeksforgeeks.org/jacobsthal-and-jacobsthal-lucas-numbers/ 0, 1, 1, 3, 5, 11, 21, 43, 85, 171, 341, 683, 1365, 2731, ...", "signature": "def jacobsthal_num(n):"}
+{"task_id": 784, "prompt": "Write a function to find the product of first even and odd number of a given list.", "signature": "def mul_even_odd(list1):"}
+{"task_id": 743, "prompt": "Write a function to rotate a given list by specified number of items to the right direction. https://www.geeksforgeeks.org/python-program-right-rotate-list-n/", "signature": "def rotate_right(list, m):"}
+{"task_id": 619, "prompt": "Write a function to move all the numbers to the end of the given string.", "signature": "def move_num(test_str):"}
+{"task_id": 791, "prompt": "Write a function to remove tuples from the given tuple.", "signature": "def remove_nested(test_tup):"}
+{"task_id": 624, "prompt": "Write a python function to convert a given string to uppercase.", "signature": "def is_upper(string):"}
+{"task_id": 615, "prompt": "Write a function which takes a tuple of tuples and returns the average value for each tuple as a list.", "signature": "def average_tuple(nums):"}
+{"task_id": 801, "prompt": "Write a python function to count the number of equal numbers from three given integers.", "signature": "def test_three_equal(x, y, z):"}
+{"task_id": 643, "prompt": "Write a function that checks if a strings contains 'z', except at the start and end of the word.", "signature": "def text_match_wordz_middle(text):"}
+{"task_id": 769, "prompt": "Write a python function to get the difference between two lists.", "signature": "def Diff(li1, li2):"}
+{"task_id": 770, "prompt": "Write a python function to find the sum of fourth power of first n odd natural numbers.", "signature": "def odd_num_sum(n):"}
+{"task_id": 797, "prompt": "Write a python function to find the sum of all odd natural numbers within the range l and r.", "signature": "def sum_in_range(l, r):"}
+{"task_id": 724, "prompt": "Write a function that takes base and power as arguments and calculate the sum of all digits of the base to the specified power.", "signature": "def power_base_sum(base, power):"}
+{"task_id": 777, "prompt": "Write a python function to find the sum of non-repeated elements in a given list.", "signature": "def find_sum(arr):"}
+{"task_id": 644, "prompt": "Write a python function to reverse an array upto a given position.", "signature": "def reverse_Array_Upto_K(input, k):"}
+{"task_id": 804, "prompt": "Write a function to check whether the product of numbers in a list is even or not.", "signature": "def is_product_even(arr):"}
+{"task_id": 733, "prompt": "Write a function to find the index of the first occurrence of a given number in a sorted array.", "signature": "def find_first_occurrence(A, x):"}
+{"task_id": 807, "prompt": "Write a python function to find the first odd number in a given list of numbers.", "signature": "def first_odd(nums):"}
+{"task_id": 759, "prompt": "Write a function to check whether a given string is a decimal number with a precision of 2.", "signature": "def is_decimal(num):"}
+{"task_id": 802, "prompt": "Write a python function to count the number of rotations required to generate a sorted array. https://www.geeksforgeeks.org/count-of-rotations-required-to-generate-a-sorted-array/", "signature": "def count_rotation(arr):"}
+{"task_id": 740, "prompt": "Write a function to convert the given tuple to a key-value dictionary using adjacent elements. https://www.geeksforgeeks.org/python-convert-tuple-to-adjacent-pair-dictionary/", "signature": "def tuple_to_dict(test_tup):"}
+{"task_id": 792, "prompt": "Write a python function to count the number of lists in a given number of lists.", "signature": "def count_list(input_list):"}
+{"task_id": 606, "prompt": "Write a function to convert degrees to radians.", "signature": "def radian_degree(degree):"}
+{"task_id": 734, "prompt": "Write a python function to find sum of products of all possible sublists of a given list. https://www.geeksforgeeks.org/sum-of-products-of-all-possible-subarrays/", "signature": "def sum_Of_Subarray_Prod(arr):"}
+{"task_id": 782, "prompt": "Write a python function to find the sum of all odd length subarrays. https://www.geeksforgeeks.org/sum-of-all-odd-length-subarrays/", "signature": "def odd_length_sum(arr):"}
+{"task_id": 779, "prompt": "Write a function to count the number of lists within a list. The function should return a dictionary, where every list is turned to a tuple, and the value of the tuple is the number of its occurrences.", "signature": "def unique_sublists(list1):"}
+{"task_id": 622, "prompt": "Write a function to find the median of two sorted lists of same size.", "signature": "def get_median(arr1, arr2, n):"}
+{"task_id": 617, "prompt": "Write a function to check for the number of jumps required of given length to reach a point of form (d, 0) from origin in a 2d plane.", "signature": "def min_Jumps(steps, d):"}

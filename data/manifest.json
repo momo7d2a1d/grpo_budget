@@ -1,0 +1,218 @@
+{
+  "format": "grpo_budget.data.manifest/1",
+  "dataset": {
+    "name": "google-research-datasets/mbpp",
+    "config": "sanitized",
+    "revision": "de3ae995c4a2b8144724c6e0292e0b510e478765",
+    "source": "modelscope-mirror",
+    "source_url": "https://modelscope.cn/datasets/google-research-datasets/mbpp",
+    "download_date": "2026-12-24",
+    "license": "CC BY 4.0",
+    "attribution": "MBPP: Mostly Basic Python Problems (Austin et al., 2021), Google Research. https://github.com/google-research/google-research/tree/master/mbpp",
+    "raw_file": "raw/mbpp_sanitized_raw.json",
+    "raw_sha256": "4dc01f33869aae87ef071eecdcb3cf1816cd6d6778112572e2169f19cab74d36",
+    "raw_row_count": 427,
+    "source_files": {
+      "sanitized/prompt-00000-of-00001.parquet": {
+        "sha256": "73c623309b7b5d65fd5661204b35f779f8e66301aa9832d1ad4b8fc3b21151fd",
+        "size": 6717
+      },
+      "sanitized/test-00000-of-00001.parquet": {
+        "sha256": "e9e9efa2c0d59ef5e55537a9d126b8f875d5ac010a8d75628d76824884e15850",
+        "size": 60864
+      },
+      "sanitized/train-00000-of-00001.parquet": {
+        "sha256": "d95f8ad6d2fff08fe4826122d6e3e31f75716825d0c5c340d297aca5e9e0de0e",
+        "size": 33854
+      },
+      "sanitized/validation-00000-of-00001.parquet": {
+        "sha256": "27e065fcab3c863959933328a7fdbf404e1bcb5464b1be6fe0dcd9530e420204",
+        "size": 13987
+      }
+    },
+    "tests_version": "mbpp-sanitized@de3ae995c4a2b8144724c6e0292e0b510e478765"
+  },
+  "split_ranges": {
+    "prompt": [
+      1,
+      10
+    ],
+    "test": [
+      11,
+      510
+    ],
+    "validation": [
+      511,
+      600
+    ],
+    "train": [
+      601,
+      974
+    ]
+  },
+  "raw_counts": {
+    "prompt": 7,
+    "test": 257,
+    "validation": 43,
+    "train": 120
+  },
+  "final_counts": {
+    "train": 119,
+    "validation": 42,
+    "test": 257
+  },
+  "excluded_count": 9,
+  "shuffle_seed": 1224,
+  "pipeline_check_ids": [
+    786,
+    602,
+    626,
+    773,
+    754,
+    627,
+    728,
+    611,
+    765,
+    766
+  ],
+  "diagnostic_ids": [
+    786,
+    602,
+    626,
+    773,
+    754,
+    627,
+    728,
+    611,
+    765,
+    766,
+    756,
+    725,
+    612,
+    746,
+    755,
+    736,
+    608,
+    772,
+    745,
+    739,
+    798,
+    781,
+    793,
+    780,
+    604,
+    731,
+    809,
+    788,
+    805,
+    628,
+    641,
+    785,
+    742,
+    620,
+    629,
+    618,
+    638,
+    723,
+    800,
+    632,
+    808,
+    763,
+    730,
+    640,
+    750,
+    721,
+    631,
+    776,
+    605,
+    762,
+    635,
+    794,
+    741,
+    806,
+    639,
+    749,
+    726,
+    758,
+    614,
+    633,
+    630,
+    799,
+    637,
+    787,
+    616,
+    775,
+    720,
+    748,
+    760,
+    722,
+    753,
+    747,
+    607,
+    623,
+    778,
+    735,
+    764,
+    767,
+    771,
+    757,
+    610,
+    751,
+    732,
+    738,
+    803,
+    603,
+    783,
+    790,
+    744,
+    796,
+    737,
+    752,
+    784,
+    743,
+    619,
+    791,
+    624,
+    615,
+    801,
+    643
+  ],
+  "review_counts": {
+    "near_duplicate_prompt": 8,
+    "within_split_duplicate": 2
+  },
+  "files": {
+    "prompts/train.jsonl": {
+      "count": 119,
+      "sha256": "6c8cd205b44648ee0d2e399ba94e46a4909ad79c7afd756598b3661ccffcce09"
+    },
+    "tests/train.jsonl": {
+      "count": 119,
+      "sha256": "f73d562695c0524feaae946d5551dfc36891eb96a1af055587809b5be1fc0fc1"
+    },
+    "prompts/validation.jsonl": {
+      "count": 42,
+      "sha256": "51101e75ea4efc7c7ccb3da52b14dfb309449ed13dcba7d3561c8cc79d21016e"
+    },
+    "tests/validation.jsonl": {
+      "count": 42,
+      "sha256": "18f26103d9620f974896aec1a39d773ad98b040417426300fb159e0c1cba8151"
+    },
+    "prompts/test.jsonl": {
+      "count": 257,
+      "sha256": "0b6f54cfd3ca4854bb54ba19cd1c1b014c8d9eb8b60014dd4c6a82b3b9cdc98e"
+    },
+    "tests/test.jsonl": {
+      "count": 257,
+      "sha256": "fe2f289cdd79486bd510bb1ef3de0adf75df5b6b1050128e2e46d98deff83676"
+    },
+    "exclusions.csv": {
+      "count": 9,
+      "sha256": "310df61a9913ea27fd49dbdd3c6f93fc109ff96d9f8e07f972c3e04c4f7370d0"
+    },
+    "review.jsonl": {
+      "count": 10,
+      "sha256": "9897c1d73168b80f69d952456db7c2a5599fb6ab1ec4b9a0abefccf02151a4b6"
+    }
+  }
+}

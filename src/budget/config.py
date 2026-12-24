@@ -63,11 +63,20 @@ EVAL_KEYS: dict[str, str] = {
     "checkpoint_fracs": "按总时长留存检查点的时间点比例",
 }
 
+# 数据获取配置（文档 04 节）
+DATA_KEYS: dict[str, str] = {
+    "dataset": "数据集仓库名（google-research-datasets/mbpp）",
+    "config": "数据集配置名（sanitized）",
+    "revision": "固定的数据集提交版本",
+    "source": "原始数据下载来源（modelscope 镜像）",
+}
+
 # 配置类型（文件名主干）-> 字段表
 SCHEMAS: dict[str, dict[str, str]] = {
     "pilot": PILOT_KEYS,
     "train": TRAIN_KEYS,
     "eval": EVAL_KEYS,
+    "data": DATA_KEYS,
 }
 
 

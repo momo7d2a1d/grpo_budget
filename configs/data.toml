@@ -1,0 +1,11 @@
+# 数据获取配置（文档 04 节）。
+# 首次确认可用后把数据集提交版本固定下来，后续按这个 revision 读取。
+
+# 数据集仓库名（ModelScope 上对 Hugging Face google-research-datasets/mbpp 的官方镜像，同名）
+dataset = "google-research-datasets/mbpp"
+# 配置名：sanitized 为官方清洗版（427 题）
+config = "sanitized"
+# 固定的仓库提交版本（来自 ModelScope repo/tree 接口返回的 Revision）
+revision = "de3ae995c4a2b8144724c6e0292e0b510e478765"
+# 下载来源（modelscope 镜像；本机直连 huggingface.co 不通）
+source = "modelscope"

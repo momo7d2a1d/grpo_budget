@@ -17,8 +17,8 @@ dependencies = []
 [project.optional-dependencies]
 # 开发与离线测试
 dev = ["pytest>=8.0"]
-# M2 数据获取（MBPP sanitized）
-data = ["datasets>=2.14"]
+# 数据获取：pyarrow 读 parquet（只有缺 raw 文件要重新下载时才需要）
+data = ["pyarrow>=15"]
 # 阶段 2 训练依赖；Qwen3.5 需要 Transformers v5，CUDA 版本在阶段 1 云端环境固定
 train = ["torch", "transformers>=5", "peft", "trl", "accelerate"]
 # 阶段 1 落地隔离判题后端后填写

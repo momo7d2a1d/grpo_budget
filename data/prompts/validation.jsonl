@@ -1,0 +1,42 @@
+{"task_id": 554, "prompt": "Write a python function which takes a list of integers and only returns the odd ones.", "signature": "def Split(list):"}
+{"task_id": 555, "prompt": "Write a python function to find the difference between the sum of cubes of the first n natural numbers and the sum of the first n natural numbers.", "signature": "def difference(n):"}
+{"task_id": 556, "prompt": "Write a python function to count the number of pairs whose xor value is odd.", "signature": "def find_Odd_Pair(A, N):"}
+{"task_id": 557, "prompt": "Write a function to toggle the case of all characters in a string.", "signature": "def toggle_string(string):"}
+{"task_id": 558, "prompt": "Write a python function to find the sum of the per-digit difference between two integers.", "signature": "def digit_distance_nums(n1, n2):"}
+{"task_id": 559, "prompt": "Write a function to find the sum of the largest contiguous sublist in the given list.", "signature": "def max_sub_array_sum(a, size):"}
+{"task_id": 560, "prompt": "Write a function to find the union of the elements of two given tuples and output them in sorted order.", "signature": "def union_elements(test_tup1, test_tup2):"}
+{"task_id": 562, "prompt": "Write a python function to find the length of the longest sublists.", "signature": "def Find_Max_Length(lst):"}
+{"task_id": 563, "prompt": "Write a function to extract values between quotation marks from a string.", "signature": "def extract_values(text):"}
+{"task_id": 564, "prompt": "Write a python function which takes a list of integers and counts the number of possible unordered pairs where both elements are unequal.", "signature": "def count_Pairs(arr, n):"}
+{"task_id": 565, "prompt": "Write a python function to split a string into characters.", "signature": "def split(word):"}
+{"task_id": 566, "prompt": "Write a function to get the sum of the digits of a non-negative integer.", "signature": "def sum_digits(n):"}
+{"task_id": 567, "prompt": "Write a function to check whether a specified list is sorted or not.", "signature": "def issort_list(list1):"}
+{"task_id": 568, "prompt": "Write a function to create a list of N empty dictionaries.", "signature": "def empty_list(length):"}
+{"task_id": 572, "prompt": "Write a python function to remove duplicate numbers from a given number of lists.", "signature": "def two_unique_nums(nums):"}
+{"task_id": 573, "prompt": "Write a python function to calculate the product of the unique numbers in a given list.", "signature": "def unique_product(list_data):"}
+{"task_id": 574, "prompt": "Write a function to find the surface area of a cylinder.", "signature": "def surfacearea_cylinder(r, h):"}
+{"task_id": 576, "prompt": "Write a python function to check whether a list is sublist of another or not.", "signature": "def is_Sub_Array(A, B):"}
+{"task_id": 577, "prompt": "Write a python function to find the last digit in factorial of a given number.", "signature": "def last_Digit_Factorial(n):"}
+{"task_id": 578, "prompt": "Write a function to interleave 3 lists of the same length into a single flat list.", "signature": "def interleave_lists(list1, list2, list3):"}
+{"task_id": 579, "prompt": "Write a function to find the dissimilar elements in the given two tuples.", "signature": "def find_dissimilar(test_tup1, test_tup2):"}
+{"task_id": 580, "prompt": "Write a function to remove uneven elements in the nested mixed tuple.", "signature": "def extract_even(test_tuple):"}
+{"task_id": 581, "prompt": "Write a python function to find the surface area of a square pyramid with a given base edge and height.", "signature": "def surface_Area(b, s):"}
+{"task_id": 582, "prompt": "Write a function to check if a dictionary is empty", "signature": "def my_dict(dict1):"}
+{"task_id": 583, "prompt": "Write a function which returns nth catalan number.", "signature": "def catalan_number(num):"}
+{"task_id": 584, "prompt": "Write a function to find the first adverb ending with ly and its positions in a given string.", "signature": "def find_adverbs(text):"}
+{"task_id": 585, "prompt": "Write a function to find the n most expensive items in a given dataset.", "signature": "def expensive_items(items, n):"}
+{"task_id": 586, "prompt": "Write a python function to split a list at the nth eelment and add the first part to the end.", "signature": "def split_Arr(l, n):"}
+{"task_id": 587, "prompt": "Write a function to convert a list to a tuple.", "signature": "def list_tuple(listx):"}
+{"task_id": 588, "prompt": "Write a python function to find the difference between largest and smallest value in a given list.", "signature": "def big_diff(nums):"}
+{"task_id": 589, "prompt": "Write a function to find perfect squares between two given numbers.", "signature": "def perfect_squares(a, b):"}
+{"task_id": 590, "prompt": "Write a function to convert polar coordinates to rectangular coordinates.", "signature": "def polar_rect(x, y):"}
+{"task_id": 591, "prompt": "Write a python function to interchange the first and last elements in a list.", "signature": "def swap_List(newList):"}
+{"task_id": 592, "prompt": "Write a python function to find the sum of the product of consecutive binomial co-efficients.", "signature": "def sum_Of_product(n):"}
+{"task_id": 593, "prompt": "Write a function to remove leading zeroes from an ip address.", "signature": "def removezero_ip(ip):"}
+{"task_id": 594, "prompt": "Write a function to find the difference of the first even and first odd number of a given list.", "signature": "def diff_even_odd(list1):"}
+{"task_id": 595, "prompt": "Write a python function to count minimum number of swaps required to convert one binary number represented as a string to another.", "signature": "def min_Swaps(str1, str2):"}
+{"task_id": 596, "prompt": "Write a function to find the size in bytes of the given tuple.", "signature": "def tuple_size(tuple_list):"}
+{"task_id": 597, "prompt": "Write a function to find kth element from the given two sorted arrays.", "signature": "def find_kth(arr1, arr2, k):"}
+{"task_id": 598, "prompt": "Write a function to check whether the given number is armstrong or not.", "signature": "def armstrong_number(number):"}
+{"task_id": 599, "prompt": "Write a function to find sum and average of first n natural numbers.", "signature": "def sum_average(number):"}
+{"task_id": 600, "prompt": "Write a python function to check whether the given number is even or not.", "signature": "def is_Even(n):"}

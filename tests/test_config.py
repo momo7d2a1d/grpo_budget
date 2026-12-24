@@ -50,6 +50,15 @@ def test_eval_config_loads_with_documented_defaults():
     assert cfg["checkpoint_fracs"] == [0.25, 0.5, 0.75, 1.0]
 
 
+def test_data_config_loads_with_pinned_revision():
+    cfg = load_config(CONFIGS_DIR / "data.toml")
+    assert cfg["dataset"] == "google-research-datasets/mbpp"
+    assert cfg["config"] == "sanitized"
+    # revision 必须是固定下来的 40 位提交哈希，不能是 master 之类的浮动值
+    assert len(cfg["revision"]) == 40
+    assert all(c in "0123456789abcdef" for c in cfg["revision"])
+
+
 def test_unknown_field_is_rejected(tmp_path):
     bad = tmp_path / "pilot.toml"
     # 故意把 learning_rate 拼错：这类错误必须被拒绝而不是静默忽略

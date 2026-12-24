@@ -1,0 +1,10 @@
+task_id,split,reason,detail
+2,prompt,example_split,ID 1-10 示例题默认排除
+3,prompt,example_split,ID 1-10 示例题默认排除
+4,prompt,example_split,ID 1-10 示例题默认排除
+6,prompt,example_split,ID 1-10 示例题默认排除
+7,prompt,example_split,ID 1-10 示例题默认排除
+8,prompt,example_split,ID 1-10 示例题默认排除
+9,prompt,example_split,ID 1-10 示例题默认排除
+569,validation,cross_split_duplicate,duplicate_of=test:104
+625,train,cross_split_duplicate,duplicate_of=validation:591

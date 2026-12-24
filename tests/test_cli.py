@@ -50,7 +50,6 @@ def test_version_prints_version(capsys):
 @pytest.mark.parametrize(
     "argv",
     [
-        ["prepare"],
         ["simulate", "--seed", "1224", "--blocks", "2"],
         ["diagnose", "--run-id", "x"],
         ["pilot", "--tasks", "10", "--dry-run"],
@@ -62,6 +61,12 @@ def test_planned_commands_are_stubs_with_exit_code_3(argv, capsys):
     # 参数契约成立（能解析），但处理函数是占位：返回 3 并在 stderr 说明里程碑
     assert main(argv) == EXIT_NOT_IMPLEMENTED
     assert "尚未实现" in capsys.readouterr().err
+
+
+def test_prepare_rejects_unknown_dataset(capsys):
+    # prepare 已实现：未知数据集应打印失败原因并返回 1（而不是抛栈或返回 0）
+    assert main(["prepare", "--dataset", "humaneval"]) == 1
+    assert "未知数据集" in capsys.readouterr().err
 
 
 def test_pilot_requires_a_mode():

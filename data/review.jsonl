@@ -1,0 +1,10 @@
+{"kind": "near_duplicate_prompt", "task_ids": [92, 598], "splits": ["test", "validation"], "cross_split": true, "similarity": 0.857}
+{"kind": "near_duplicate_prompt", "task_ids": [132, 785], "splits": ["test", "train"], "cross_split": true, "similarity": 0.875}
+{"kind": "near_duplicate_prompt", "task_ids": [233, 574], "splits": ["test", "validation"], "cross_split": true, "similarity": 0.909}
+{"kind": "near_duplicate_prompt", "task_ids": [267, 287], "splits": ["test", "test"], "cross_split": false, "similarity": 0.857}
+{"kind": "near_duplicate_prompt", "task_ids": [395, 602], "splits": ["test", "train"], "cross_split": true, "similarity": 0.929}
+{"kind": "near_duplicate_prompt", "task_ids": [435, 577], "splits": ["test", "validation"], "cross_split": true, "similarity": 0.857}
+{"kind": "near_duplicate_prompt", "task_ids": [594, 784], "splits": ["validation", "train"], "cross_split": true, "similarity": 0.875}
+{"kind": "near_duplicate_prompt", "task_ids": [775, 790], "splits": ["train", "train"], "cross_split": false, "similarity": 0.875}
+{"kind": "within_split_duplicate", "task_ids": [71, 141], "splits": ["test", "test"], "signals": ["prompt"]}
+{"kind": "within_split_duplicate", "task_ids": [758, 779], "splits": ["train", "train"], "signals": ["code_ast"]}

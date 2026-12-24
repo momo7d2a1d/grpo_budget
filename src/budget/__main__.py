@@ -1,14 +1,14 @@
 """`python -m budget` 的命令分发入口（文档 03 节）。
 
 子命令与实现里程碑：
-- prepare  (M2)    获取 MBPP、划分去重、提取签名、分离题面与判题文件
+- prepare  (M2 已实现) 获取 MBPP、划分去重、提取签名、分离题面与判题文件
 - simulate (M4)    无 GPU 模拟闭环：选题 -> 补采 -> 判题 -> 记账
 - diagnose (M4 起) 对运行目录做统计诊断（先支持模拟运行）
 - pilot    (阶段 1) 10 题预实验：只测生成、判题与成本，不更新权重
 - judge    (阶段 1) 对运行目录批量判题（mock / isolated 后端）
 - train    (阶段 2) 单卡 GRPO 训练
 
-M1 只实现 --help / --version；其余子命令在此先声明参数契约，
+已实现的子命令真正执行；未实现的子命令先声明参数契约，
 调用时返回退出码 3（尚未实现），与 argparse 的参数错误（2）区分开。
 """
 
@@ -18,6 +18,7 @@ import argparse
 import sys
 
 from budget import __version__
+from budget.data import cmd_prepare
 
 # 子命令「尚未实现」的统一退出码；2 留给 argparse 的参数错误
 EXIT_NOT_IMPLEMENTED = 3
@@ -38,12 +39,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="<子命令>")
 
-    # ---- prepare（M2）：文档 04 节 ----
-    p = sub.add_parser("prepare", help="获取数据、划分去重、分离题面与判题（M2 实现）")
+    # ---- prepare（M2 已实现）：文档 04 节 ----
+    p = sub.add_parser("prepare", help="获取数据、划分去重、分离题面与判题")
     p.add_argument("--dataset", default="mbpp", help="数据集名（默认 mbpp）")
     p.add_argument("--config", default="sanitized", help="数据配置名（默认 sanitized）")
     p.add_argument("--seed", type=int, default=1224, help="打乱训练题的种子（默认 1224）")
-    p.set_defaults(handler=lambda _args: _not_implemented("prepare", "M2"))
+    p.set_defaults(handler=cmd_prepare)
 
     # ---- simulate（M4）：文档 07 节 ----
     p = sub.add_parser("simulate", help="模拟闭环：选题、补采、判题、记账（M4 实现）")

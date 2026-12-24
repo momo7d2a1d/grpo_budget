@@ -20,6 +20,10 @@ CONFIGS_DIR = Path(__file__).resolve().parents[1] / "configs"
 def test_pilot_config_loads_with_documented_defaults():
     cfg = load_config(CONFIGS_DIR / "pilot.toml")
     assert cfg["model_id"] == "Qwen/Qwen3.5-2B"
+    # 模型提交版本固定为 40 位提交哈希，不能是 master 之类的浮动值
+    assert len(cfg["model_revision"]) == 40
+    assert all(c in "0123456789abcdef" for c in cfg["model_revision"])
+    assert cfg["dtype"] == "bfloat16"
     assert cfg["batches_per_task"] == 3
     assert cfg["copies_per_batch"] == 4
     assert cfg["max_new_tokens"] == 384

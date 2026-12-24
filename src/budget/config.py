@@ -23,6 +23,8 @@ from typing import Any
 # 预实验配置（文档 06 节）
 PILOT_KEYS: dict[str, str] = {
     "model_id": "生成所用模型",
+    "model_revision": "固定的模型提交版本（ModelScope 上 Qwen/Qwen3.5-2B 的 revision）",
+    "dtype": "生成精度（bfloat16）",
     "tasks": "参与预实验的题数",
     "batches_per_task": "每题批数",
     "copies_per_batch": "每批生成份数",

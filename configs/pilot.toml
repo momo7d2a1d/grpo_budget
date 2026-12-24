@@ -3,6 +3,10 @@
 
 # 生成模型：Qwen3.5-2B（2026-03 开源，Apache 2.0，权重约 4.55GB）
 model_id = "Qwen/Qwen3.5-2B"
+# 固定的模型提交版本（ModelScope 上 Qwen/Qwen3.5-2B 的 revision，2026-12-24 核实可下载）
+model_revision = "a134f7aed769e9f4ad1e2a10ee1d5ebc62c3d67c"
+# 生成精度（24 GB 卡支持 BF16）
+dtype = "bfloat16"
 # 参与预实验的题数（取 seed 打乱后的前 N 题）
 tasks = 10
 # 每题 3 批、每批 4 份 → 10 题共 30 批、120 份

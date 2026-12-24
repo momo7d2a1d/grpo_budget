@@ -1,0 +1,20 @@
+# Python 缓存与构建产物
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# 虚拟环境
+.venv/
+venv/
+
+# 运行产物：权重、原始生成、日志、缓存不入库（文档 03 节）
+runs/**/checkpoints/
+runs/**/raw/
+*.log
+
+# 凭据与本机环境文件
+.env
+*.pem

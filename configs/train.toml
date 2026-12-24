@@ -1,0 +1,30 @@
+# 单卡训练配置（文档 08、09 节）。
+# 目标是 24 GB 单卡；以下为「待试验的保守起点」，不承诺某张卡必然容纳。
+
+model_id = "Qwen/Qwen3.5-2B"
+# 一次更新收集 2 个预算块，共 16 份
+blocks_per_update = 2
+samples_per_block = 8
+# 组内优势：A_i = (r_i - m) / (s + 1e-6)；s 为 0 时整组优势置零
+advantage_eps = 1e-6
+# 裁剪系数与 KL 系数（首版 KL=0，每批更新一次）
+clip_eps = 0.2
+kl_coef = 0.0
+# LoRA：r=8、alpha=16、dropout=0，BF16，冻结基座与视觉部分。
+# 注意：已核实 Qwen3.5-2B 为混合架构，24 层中仅 6 层有 q_proj/v_proj，
+# 另外 18 层是 linear_attn（in_proj_qkv/in_proj_z/out_proj 等）；
+# 阶段 2 开工时先打印实际模块名，再定最终的目标层。
+lora_r = 8
+lora_alpha = 16
+lora_dropout = 0.0
+lora_target_modules = ["q_proj", "v_proj"]
+# 优化器：AdamW，固定学习率 1e-6，权重衰减 0，梯度范数裁剪 1.0
+learning_rate = 1e-6
+weight_decay = 0.0
+max_grad_norm = 1.0
+# 训练微批量从 1 开始；生成最多 384 个新 token
+micro_batch_size = 1
+max_new_tokens = 384
+# 首轮优先 BF16；训练启用梯度检查点、关闭训练缓存
+bf16 = true
+gradient_checkpointing = true

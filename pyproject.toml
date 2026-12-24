@@ -1,0 +1,35 @@
+# grpo_budget 的打包与依赖声明（文档 03 节：pyproject.toml）。
+# 采用 src/ 布局：源码在 src/budget/，安装后 `import budget` 可导入。
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grpo-budget"
+version = "0.1.0"
+description = "GRPO 自适应采样与训练效率优化（单卡 Qwen3.5-2B，MBPP 函数生成）"
+readme = "README.md"
+requires-python = ">=3.11"
+# 核心运行只依赖标准库：不装任何可选组也能跑 --help 与离线策略测试
+dependencies = []
+
+[project.optional-dependencies]
+# 开发与离线测试
+dev = ["pytest>=8.0"]
+# M2 数据获取（MBPP sanitized）
+data = ["datasets>=2.14"]
+# 阶段 2 训练依赖；Qwen3.5 需要 Transformers v5，CUDA 版本在阶段 1 云端环境固定
+train = ["torch", "transformers>=5", "peft", "trl", "accelerate"]
+# 阶段 1 落地隔离判题后端后填写
+judge = []
+
+[project.scripts]
+# 控制台入口 `budget ...`，与 `python -m budget ...` 等价
+budget = "budget.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

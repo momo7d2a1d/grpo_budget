@@ -1,0 +1,20 @@
+# 10 题预实验配置（文档 06 节）。
+# 首轮只测生成、判题与成本，不更新权重。以下为试跑起点，可按试验记录调整。
+
+# 生成模型：Qwen3.5-2B（2026-03 开源，Apache 2.0，权重约 4.55GB）
+model_id = "Qwen/Qwen3.5-2B"
+# 参与预实验的题数（取 seed 打乱后的前 N 题）
+tasks = 10
+# 每题 3 批、每批 4 份 → 10 题共 30 批、120 份
+batches_per_task = 3
+copies_per_batch = 4
+# 每份最多生成 384 个新 token → 上限 30 × 4 × 384 = 46,080 token
+max_new_tokens = 384
+# 纯文本、关闭思考模式（Qwen3.5 支持思考 / 非思考双模式）
+enable_thinking = false
+# 采样参数
+temperature = 0.8
+top_p = 0.95
+top_k = 20
+# 基准种子；按批次和题号派生，不同批次不复用同一随机流
+base_seed = 1224

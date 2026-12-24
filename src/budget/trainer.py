@@ -565,7 +565,7 @@ def run_training(
         ckpt_dir = _latest_checkpoint_dir(resume_from)
         _load_adapter_weights(model, ckpt_dir)
         optimizer.load_state_dict(
-            torch.load(ckpt_dir / "optimizer.pt", map_location="cpu", weights_only=True)
+            torch.load(ckpt_dir / "optimizer.pt", map_location="cpu", weights_only=False)
         )
         state, expect = load_state_file(ckpt_dir)
         rng_payload = torch.load(ckpt_dir / "rng.pt", map_location="cpu", weights_only=False)

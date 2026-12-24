@@ -23,6 +23,8 @@ from budget.judge import (
     STATUS_PASSED,
     STATUS_TRUNCATED,
     IsolatedJudge,
+    JudgeResult,
+    check_reference_solutions,
     judge_generations,
     load_tests_index,
     parse_candidate_code,
@@ -200,6 +202,25 @@ def test_judge_generations_with_mock_backend_cli(tmp_path, capsys):
     assert sum(summary["status_counts"].values()) == 12
     assert summary["ledger_ok"] is True
     assert summary["tests_version"].startswith("mbpp-sanitized@")
+    assert summary["elapsed_ms_sum"] >= 0
+    assert summary["reference_check"] is None          # mock 后端不做参考解检查
+
+
+def test_check_reference_solutions_flags_failed_reference():
+    class FakeIsolated:
+        def judge(self, code, test_imports, test_list):
+            if "def" in code:
+                return JudgeResult(STATUS_PASSED, 1.0, None, 2.0)
+            return JudgeResult(STATUS_FAILED, 0.0, "wrong_answer", 2.0)
+
+    by_task = {
+        1: {"code": "def f(x):\n    return x", "test_imports": [], "test_list": ["assert f(1) == 1"]},
+        2: {"code": "broken", "test_imports": [], "test_list": ["assert g(1) == 1"]},
+    }
+    res = check_reference_solutions(by_task, [1, 2], FakeIsolated())
+    assert res["checked"] == 2 and res["passed"] == 1
+    assert res["failed"] == [2]
+    assert res["errors"] == [{"task_id": 2, "status": "failed", "error_code": "wrong_answer"}]
 
 
 def test_judge_marks_truncated_without_calling_backend():

@@ -341,6 +341,36 @@ def judge_generations(
     return rows
 
 
+def check_reference_solutions(
+    tests_by_task: Mapping[int, dict[str, Any]],
+    task_ids: Sequence[int],
+    judge: IsolatedJudge,
+) -> dict[str, Any]:
+    """对给定题号逐题判参考解（tests 记录里的 code 字段）——参考解必须全部通过。
+
+    文档 05 节要求「先运行参考解和故意错误的实现」；这是参考解那一半的例行检查：
+    `judge --backend isolated` 判完候选后会顺带跑一遍，结果写进
+    judge_summary.reference_check，扩量门槛会看它。
+    """
+    failed: list[int] = []
+    errors: list[dict[str, Any]] = []
+    elapsed = 0.0
+    for tid in task_ids:
+        rec = tests_by_task[int(tid)]
+        result = judge.judge(rec["code"], rec["test_imports"], rec["test_list"])
+        elapsed += float(result.elapsed_ms)
+        if result.status != STATUS_PASSED:
+            failed.append(int(tid))
+            errors.append({"task_id": int(tid), "status": result.status, "error_code": result.error_code})
+    return {
+        "checked": len(task_ids),
+        "passed": len(task_ids) - len(failed),
+        "failed": failed,
+        "errors": errors,
+        "elapsed_ms": round(elapsed, 2),
+    }
+
+
 # ---------------------------------------------------------------------------
 # CLI 入口：python -m budget judge
 # ---------------------------------------------------------------------------
@@ -392,13 +422,19 @@ def cmd_judge(args: argparse.Namespace) -> int:
                 raise RuntimeError(f"Docker 不可用（{msg}）：先启动 Docker Desktop 再判题")
             if not image_present(SANDBOX_IMAGE):
                 raise RuntimeError(f"缺少判题镜像 {SANDBOX_IMAGE}：先执行 docker pull {SANDBOX_IMAGE}")
-            rows = judge_generations(records, tests_by_task, isolated=IsolatedJudge())
+            isolated_judge = IsolatedJudge()
+            rows = judge_generations(records, tests_by_task, isolated=isolated_judge)
+            # 例行检查：这批题的参考解在隔离环境里必须全部通过
+            reference_check: dict[str, Any] | None = check_reference_solutions(
+                tests_by_task, sorted({int(r["task_id"]) for r in records}), isolated_judge
+            )
         else:
             seed = 1224
             cfg_path = run_dir / "config.json"
             if cfg_path.exists():
                 seed = int(json.loads(cfg_path.read_text(encoding="utf-8")).get("seed", 1224))
             rows = judge_generations(records, tests_by_task, mock_judge=MockJudge(seed=seed, tag="judge-mock"))
+            reference_check = None
     except (DataError, ValueError, RuntimeError) as exc:
         print(f"[judge] 失败：{exc}", file=sys.stderr)
         return 1
@@ -424,6 +460,8 @@ def cmd_judge(args: argparse.Namespace) -> int:
         "parse_mode_counts": dict(sorted(parse_counts.items())),
         "error_codes": dict(sorted(error_codes.items())),
         "ledger_ok": len(rows) == len(records),
+        "elapsed_ms_sum": round(sum(float(r["elapsed_ms"]) for r in rows), 1),
+        "reference_check": reference_check,
     }
     (run_dir / "judge_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -434,6 +472,14 @@ def cmd_judge(args: argparse.Namespace) -> int:
     if summary["pass_rate"] is not None:
         print(f"[judge] 通过率：{summary['reward_sum']:.0f}/{summary['rewards_valid']} = {summary['pass_rate']:.1%}")
     print(f"[judge] 解析：{summary['parse_mode_counts']}；错误码：{summary['error_codes']}")
+    if reference_check is not None:
+        print(f"[judge] 参考解检查：{reference_check['passed']}/{reference_check['checked']} 通过")
+        if reference_check["failed"]:
+            print(
+                f"[judge] 参考解未通过：{reference_check['failed']}"
+                "（判题环境或测试有问题，先排查再信判题结果）",
+                file=sys.stderr,
+            )
     if status_counts.get(STATUS_INFRA_ERROR, 0):
         print(
             f"[judge] 注意：有 {status_counts[STATUS_INFRA_ERROR]} 份 infra_error（服务类失败，不算模型错误）"

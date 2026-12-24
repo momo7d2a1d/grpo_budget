@@ -34,7 +34,7 @@ python -m pip install -e ".[dev]"
 | `python -m pytest -q` | 离线测试 | 可用 |
 | `python -m budget prepare --dataset mbpp --config sanitized --seed 1224` | 获取数据、划分去重、分离题面与判题 | 可用 |
 | `python -m budget simulate --seed 1224 --blocks 2` | 模拟闭环：选题、补采、判题、记账 | 可用 |
-| `python -m budget diagnose --run-id <id>` | 运行诊断（目前支持模拟运行） | 可用 |
+| `python -m budget diagnose --run-id <id>` | 运行诊断（模拟运行 runs/sim 与预实验运行 runs/real） | 可用 |
 | `python -m budget pilot --tasks 10 --dry-run` / `--execute --run-id pilot10` | 10 题预实验（`--execute` 需 GPU 与 `--model-dir`） | 可用 |
 | `python -m budget judge --run-id pilot10 --backend isolated` | 批量判题（本机 Docker 一次性容器；`--self-test` 跑 last_nonnegative 自检） | 可用 |
 | `python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17` | 单卡训练 | 阶段 2 |
@@ -77,6 +77,26 @@ python -m budget diagnose --run-id s1224-b2
 - 账目不平（attempt_id 重复、每块不是 8 份、组长与份数对不上、状态与奖励矛盾）或参数非法时，
   返回非零退出码并在 stderr 说明原因。
 
+## 预实验运行（runs/real/）
+
+```bash
+# 云端（有 GPU）：先 dry-run 再生成 10 题 × 3 批 × 4 份 = 120 份
+python -m budget pilot --tasks 10 --dry-run --model-dir <权重目录>
+python -m budget pilot --tasks 10 --run-id pilot10 --execute --model-dir <权重目录>
+# 本机（Docker Desktop 已启动，镜像 python:3.11-slim）：
+python -m budget judge --self-test --backend isolated       # 文档 05 自检（last_nonnegative）
+python -m budget judge --run-id pilot10 --backend isolated  # 隔离判题 + 参考解检查
+python -m budget diagnose --run-id pilot10                  # 两种分析 + 扩量门槛 + 100 题外推
+```
+
+- 目录内容：`config.json`、`manifest.json`、`generations.jsonl`（原始生成，**不入库**）、`metrics.csv`；
+  判题后多出 `judge.jsonl` 与 `judge_summary.json`（含 `reference_check`、`elapsed_ms_sum`）。
+- 隔离判题：每份候选一次 `docker run --rm --network none --read-only --user 65534:65534 --memory 256m --cpus 1`
+  的一次性容器，容器内 `timeout -k 1 3` 包住执行（执行超时→`timeout`，容器启动/调度超时→`infra_error`）。
+- `diagnose` 对预实验输出：逐题逐批通过数、追加探查（第 2 批全错→第 3 批有通过，按上次有无成功分层 +
+  混合组对照）、选题回放（固定 vs 动态）、扩量门槛（参考解/账目/infra_error/截断率≤10%/首批有对有错≥2 题）、
+  100 题（1,200 份）用时外推。
+
 ## 目录结构
 
 ```text
@@ -96,7 +116,7 @@ grpo_budget/
 │   ├── simulate.py         模拟闭环：选题/补采/记账/落盘 + simulate 命令（M4）
 │   ├── pilot.py            10 题预实验：dry-run 检查 + 真实生成落盘（S1-2）
 │   ├── trainer.py          优势、损失、更新、恢复（阶段 2）
-│   └── eval.py             聚合指标与 diagnose 命令（M4 已实现模拟运行诊断）
+│   └── eval.py             聚合指标与 diagnose 命令（模拟 + 预实验诊断，S1-4）
 ├── data/                   数据产物：manifest.json、prompts/、tests/、exclusions.csv、review.jsonl、raw/
 ├── tests/                  确定性样例与离线测试
 └── runs/                   运行记录：模拟在 runs/sim/<run-id>/，真实运行以后在 runs/real/

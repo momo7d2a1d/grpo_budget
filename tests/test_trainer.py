@@ -219,7 +219,8 @@ def test_train_sample_seed_is_deterministic_and_distinct():
 # ---------------------------------------------------------------------------
 
 
-def test_state_save_load_roundtrip_and_peek_does_not_consume_rng(tmp_path):    state = TrainState(
+def test_state_save_load_roundtrip_and_peek_does_not_consume_rng(tmp_path):
+    state = TrainState(
         arm="E1", seed=17, updates_total=20, step=5, blocks_total=10,
         samples_total=160, skipped_no_signal=1,
         histories={"786": {"initial": 2, "recent": 2, "passed": 2, "attempts": 4}},

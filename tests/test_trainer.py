@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import math
+import os
 import random
 
 import pytest
@@ -21,6 +22,7 @@ from budget.trainer import (
     batch_loss,
     completion_mask,
     compute_advantages,
+    disable_hub_kernels,
     group_weights,
     has_signal,
     histories_sha256,
@@ -217,8 +219,7 @@ def test_train_sample_seed_is_deterministic_and_distinct():
 # ---------------------------------------------------------------------------
 
 
-def test_state_save_load_roundtrip_and_peek_does_not_consume_rng(tmp_path):
-    state = TrainState(
+def test_state_save_load_roundtrip_and_peek_does_not_consume_rng(tmp_path):    state = TrainState(
         arm="E1", seed=17, updates_total=20, step=5, blocks_total=10,
         samples_total=160, skipped_no_signal=1,
         histories={"786": {"initial": 2, "recent": 2, "passed": 2, "attempts": 4}},
@@ -247,3 +248,14 @@ def test_state_save_load_roundtrip_and_peek_does_not_consume_rng(tmp_path):
     rng2.setstate(rng.getstate())
     assert sampler_fingerprint(rng2) == expect["sampler_sha256"]
     assert histories_sha256(loaded.histories) == expect["histories_sha256"]
+
+
+def test_disable_hub_kernels_sets_official_env_var(monkeypatch):
+    # transformers v5 的 hub kernels 默认开启，训练模式会联网校验内核信任 → 必须关掉
+    monkeypatch.delenv("USE_HUB_KERNELS", raising=False)
+    disable_hub_kernels()
+    assert os.environ["USE_HUB_KERNELS"] == "0"
+    # 已显式设置过就不覆盖（setdefault）
+    monkeypatch.setenv("USE_HUB_KERNELS", "1")
+    disable_hub_kernels()
+    assert os.environ["USE_HUB_KERNELS"] == "1"

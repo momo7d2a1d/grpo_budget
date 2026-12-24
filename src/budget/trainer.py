@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import random
 import re
 import sys
@@ -287,6 +288,18 @@ def _load_task_inputs(prompts_train: str | Path = PROMPTS_TRAIN) -> dict[int, di
     return out
 
 
+def disable_hub_kernels() -> None:
+    """关闭 transformers v5 的 hub kernels 机制（官方环境变量开关）。
+
+    默认启用：加载模型时把部分层（如 Qwen3.5 的 GatedDeltaNet）换成 hub 内核；
+    训练模式下它会联网校验内核仓库的「发布者信任状态」，网络不通（或没走
+    trust_remote_code）就直接 ValueError。置 USE_HUB_KERNELS=0 后 transformers
+    在 from_pretrained 里把 use_kernels 强制为 False，退回参考 PyTorch 实现
+    （慢一些但正确，和预实验看到的 fallback 警告一致）。
+    """
+    os.environ.setdefault("USE_HUB_KERNELS", "0")
+
+
 def _build_policy(model_dir: str | Path, cfg: dict[str, Any], dtype_name: str, device: str):
     """加载基座 + LoRA，并做「只命中文本主干」的检查（文档 09 节）。
 
@@ -295,6 +308,7 @@ def _build_policy(model_dir: str | Path, cfg: dict[str, Any], dtype_name: str, d
     regex 传给 peft → 挂完再复查所有 lora_* 模块名。
     返回 (tokenizer, peft_model, lora_report)。
     """
+    disable_hub_kernels()  # 必须在第一次 import transformers / from_pretrained 之前
     import torch
     import transformers
     from peft import LoraConfig, get_peft_model

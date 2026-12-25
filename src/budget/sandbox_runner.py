@@ -1,9 +1,6 @@
-"""在隔离容器内运行的判题小程序（由 budget.sandbox 拷进 /work 后执行）。
+"""在隔离容器内通过 python -I -B -c 启动，只使用标准库。
 
-注意：本文件不导入 budget 包，也不能依赖第三方库——它只在判题容器里被
-`python /work/sandbox_runner.py` 直接运行。
-
-输入文件 /work/input.json：
+标准输入
     {"code": 候选代码字符串, "test_imports": [...], "test_list": [...]}
 
 输出：往 stdout 打一行 JSON（候选代码自己的 print 会被重定向丢弃）：
@@ -16,7 +13,7 @@
 - wrong_answer   断言失败（至少一条断言不成立）
 - passed         全部断言通过
 
-超时不在本文件处理：外面用 `timeout -k 1 3 python /work/sandbox_runner.py` 包住，
+超时不在本文件处理：外面用 `timeout -k 1 3 python -I -B -c ...` 包住，
 超时退出码 124 由宿主识别为 timeout 状态。
 """
 
@@ -24,12 +21,12 @@ import ast
 import contextlib
 import io
 import json
+import os
 import re
+import socket
 import sys
 from pathlib import Path
 
-# 输入文件与 runner 同目录：Docker 版挂载在 /work/input.json，受限子进程版在临时目录里
-INPUT_PATH = Path(__file__).resolve().with_name("input.json")
 
 _NAME_ERROR_RE = re.compile(r"name '([A-Za-z_][A-Za-z0-9_]*)' is not defined")
 
@@ -95,8 +92,26 @@ def run_case(payload):
     return {"status": "passed", "error_code": None, "detail": None}
 
 
+def isolation_ready():
+    """每一次容器内执行前检查内核实际报告的约束，任何检查异常均停止。"""
+    try:
+        status = dict(line.split(":", 1) for line in Path("/proc/self/status").read_text().splitlines()
+                      if ":" in line)
+        return (os.geteuid() == os.getegid() == 65534
+                and not set(os.getgroups()) - {65534}
+                and bool(os.statvfs("/").f_flag & os.ST_RDONLY)
+                and {name for _, name in socket.if_nameindex()} == {"lo"}
+                and int(status["NoNewPrivs"]) == 1
+                and int(status["CapEff"], 16) == 0)
+    except (OSError, AttributeError, KeyError, ValueError):
+        return False
+
+
 def main():
-    payload = json.loads(INPUT_PATH.read_text(encoding="utf-8"))
+    if not isolation_ready():
+        print(json.dumps({"status": "infra_error", "detail": "isolation check failed"}))
+        return
+    payload = json.load(sys.stdin)
     sink = io.StringIO()
     # 候选代码的 print 全部进 sink，不污染最后那一行结果 JSON
     with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):

@@ -316,6 +316,8 @@ def judge_generations(
             result = JudgeResult(STATUS_TRUNCATED, REWARD_BY_STATUS[STATUS_TRUNCATED], "truncated", 0.0)
         elif isolated is not None:
             result = isolated.judge(code, test_rec["test_imports"], test_rec["test_list"])
+            if result.status == "infra_error":
+                raise RuntimeError(f"题 {tid} 隔离判题失败，停止本批。{result.error_code} {result.detail}")
         else:
             # mock 后端：把生成记录还原成 RolloutSample 交给 MockJudge
             sample = RolloutSample(
@@ -361,6 +363,8 @@ def check_reference_solutions(
     for tid in task_ids:
         rec = tests_by_task[int(tid)]
         result = judge.judge(rec["code"], rec["test_imports"], rec["test_list"])
+        if result.status == "infra_error":
+            raise RuntimeError(f"题 {tid} 参考解判题设施异常，停止本批。{result.error_code}")
         elapsed += float(result.elapsed_ms)
         if result.status != STATUS_PASSED:
             failed.append(int(tid))

@@ -17,11 +17,13 @@ dependencies = []
 [project.optional-dependencies]
 # 开发与离线测试
 dev = ["pytest>=8.0"]
+test = ["pytest>=8.0", "torch>=2.4", "numpy>=1.26"]
+integration = ["pytest>=8.0", "torch>=2.4", "transformers==5.3.0", "peft==0.18.1", "accelerate==1.13.0"]
 # 数据获取：pyarrow 读 parquet（只有缺 raw 文件要重新下载时才需要）
 data = ["pyarrow>=15"]
 # 阶段 2 训练依赖；Qwen3.5 需要 Transformers v5，CUDA 版本在阶段 1 云端环境固定
 train = ["torch", "transformers>=5", "peft", "trl", "accelerate"]
-# 阶段 1 落地隔离判题后端后填写
+# 隔离判题使用系统 Docker CLI 和本地镜像
 judge = []
 # 阶段 4 画三张曲线（scripts/make_curves.py）
 plot = ["matplotlib>=3.8"]

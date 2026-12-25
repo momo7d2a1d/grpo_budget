@@ -83,15 +83,16 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("train", help="单卡 GRPO 训练（E1–E6 多臂；需 GPU 与 --model-dir）")
     p.add_argument("--arm", required=True, help="实验臂：E1–E6")
     p.add_argument("--seed", type=int, default=17, help="训练种子（默认 17）")
-    p.add_argument("--updates", type=int, default=20, help="目标更新步数（默认 20）")
+    p.add_argument("--updates", type=int, default=20, help="目标优化器更新次数，不含无信号跳过（默认 20）")
+    p.add_argument("--learning-rate", type=float, help="覆盖 train.toml 学习率，写入生效配置")
     p.add_argument("--run-id", required=True, help="运行编号")
     p.add_argument("--model-dir", default=None, help="Qwen3.5-2B 权重目录（必填）")
     p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/real）")
     p.add_argument("--resume", default=None, help="从检查点恢复：运行目录或 checkpoints/step-N 目录")
-    p.add_argument("--stop-after", type=int, default=None, help="跑完第 N 步后停下（模拟中断并写检查点）")
+    p.add_argument("--stop-after", type=int, default=None, help="第 N 个采样步后暂停并写检查点（包含跳过步）")
     p.add_argument("--max-blocks", type=int, default=None, help="预算块上限（默认取 configs/train.toml 的 max_blocks）")
     p.add_argument("--time-budget-minutes", type=float, default=None,
-                   help="总时长预算 T（分钟，端到端含加载/首轮历史）；到点即停、记录真实步数")
+                   help="累计训练分钟数（含加载、恢复、首轮历史、保存）。到时不派发新批次")
     p.set_defaults(handler=cmd_train)
 
     # ---- eval（阶段 3 已实现）：文档 11 节 ----

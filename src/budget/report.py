@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from budget.data import DataError
-from budget.eval import EVAL_DIR, _read_jsonl, pick_time_steps
+from budget.eval import EVAL_DIR, _read_jsonl, pick_time_steps, timed_steps
 from budget.judge import REAL_RUNS_DIR
 
 FRACTIONS = (0.25, 0.5, 0.75, 1.0)
@@ -49,6 +49,8 @@ def load_eval_summary(
         out["step"] = int(doc["step"])        # 时间点评测产物会记录实际评测的步号
     if doc.get("frac") is not None:
         out["frac"] = str(doc["frac"])
+    if doc.get("eval_wall_s") is not None:
+        out["eval_wall_s"] = float(doc["eval_wall_s"])
     return out
 
 
@@ -99,11 +101,17 @@ def build_run_report(
         json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
         if (run_dir / "manifest.json").exists() else {}
     )
-    steps = _read_jsonl(steps_path)
+    steps = timed_steps(run_dir)
+    if config.get("format") == "grpo_budget.train/2":
+        ledger_path = run_dir / "cost.json"
+        cost = json.loads(ledger_path.read_text(encoding="utf-8"))
+        if (cost["sessions"] != manifest.get("sessions") or len(steps) != manifest.get("sampling_steps")
+                or cost["elapsed_s"] != manifest.get("elapsed_s")):
+            raise DataError(f"{run_id} 仍在运行或上次异常中断，请先从恢复点续跑再汇总")
     samples = _read_jsonl(run_dir / "samples.jsonl") if (run_dir / "samples.jsonl").exists() else []
 
     t_budget = float(time_budget_minutes)
-    picks = pick_time_steps(steps, t_budget) if steps else {k: None for k in FRAC_KEYS}
+    picks = pick_time_steps([s for s in steps if s.get("archived", True)], t_budget)
 
     # 生成 token：首轮历史（stage=history）单列；训练样本按步累加 completion_tokens
     hist_tokens = 0
@@ -121,7 +129,7 @@ def build_run_report(
     by_step_row = {int(r["step"]): r for r in steps}
     for r in sorted(steps, key=lambda x: int(x["step"])):
         st = int(r["step"])
-        cum += by_step.get(st, 0)
+        cum = int(r.get("generated_tokens_total", cum + by_step.get(st, 0)))
         cum_at_step[st] = cum
         es = float(r.get("elapsed_s") or 0.0)
         curve.append({
@@ -134,7 +142,7 @@ def build_run_report(
             "append_count": int(r.get("append_count") or 0),
             "skipped_no_signal": bool(r.get("skipped_no_signal")),
         })
-    train_tokens = cum - hist_tokens
+    train_tokens = sum(by_step.values())
 
     time_points: list[dict[str, Any]] = []
     for key in FRAC_KEYS:
@@ -143,6 +151,8 @@ def build_run_report(
         # 没有评测产物时退回到「未超过上限的最后一步」的估算（仅用于展示）。
         if ev is not None and ev.get("step") is not None:
             step: int | None = int(ev["step"])
+            if (run_dir / "checkpoint_times.json").exists() and step != picks.get(key):
+                raise DataError(f"{run_id} 的 {key}% 评测步号与当前时间预算不匹配")
         else:
             step = picks.get(key)
         if step is None:
@@ -161,7 +171,19 @@ def build_run_report(
 
     elapsed_s = float(manifest.get("elapsed_s") or (curve[-1]["elapsed_s"] if curve else 0.0))
     hours = elapsed_s / 3600.0 if elapsed_s else 0.0
-    total_tokens = hist_tokens + train_tokens
+    total_tokens = manifest.get("ledger", {}).get("generated_tokens", hist_tokens + train_tokens)
+    token_report = {
+        "history": hist_tokens, "train": train_tokens, "total": total_tokens,
+        "per_hour": round(total_tokens / hours) if hours > 0 else None,
+    }
+    if total_tokens != hist_tokens + train_tokens:
+        token_report["uncommitted"] = total_tokens - hist_tokens - train_tokens
+    effective = sum(not r.get("skipped_no_signal") for r in steps)
+    # 只合并有耗时证据的独立时间点评测，旧结果不按零成本处理。
+    evaluated = [tp["eval"] for tp in time_points if tp["eval"]]
+    validation_s = None
+    if evaluated and all("eval_wall_s" in ev for ev in evaluated):
+        validation_s = sum(ev["eval_wall_s"] for ev in evaluated)
     return {
         "run_id": run_id,
         "arm": config.get("arm"),
@@ -169,9 +191,12 @@ def build_run_report(
         "strategy_version": config.get("strategy_version") or manifest.get("strategy_version"),
         "split": split,
         "time_budget_minutes": t_budget,
-        "updates_done": len(steps),
+        "updates_done": effective,
+        "sampling_steps": len(steps),
         "stop_reason": manifest.get("stop_reason"),
         "elapsed_s": round(elapsed_s, 1),
+        "timepoint_eval_s": validation_s,
+        "training_plus_eval_s": elapsed_s + validation_s if validation_s is not None else None,
         "hours": round(hours, 3),
         "optimizer_updates": manifest.get("optimizer_updates"),
         "skipped_no_signal": manifest.get("skipped_no_signal"),
@@ -181,12 +206,7 @@ def build_run_report(
         "timings": manifest.get("timings"),
         "peak_vram_gb": round(int(manifest.get("peak_vram_bytes") or 0) / (2 ** 30), 2),
         "signal": _signal_summary(steps),
-        "tokens": {
-            "history": hist_tokens,
-            "train": train_tokens,
-            "total": total_tokens,
-            "per_hour": round(total_tokens / hours) if hours > 0 else None,
-        },
+        "tokens": token_report,
         "time_points": time_points,
         "curve": curve,
     }
@@ -284,7 +304,7 @@ def format_report(report: dict[str, Any]) -> str:
     else:
         lines.append("E0 基座: （未找到 runs/eval/e0--" + report["split"] + ".summary.json）")
     header = (
-        f"{'run_id':<10} {'arm':<4} {'seed':<4} {'步数':>4} {'停止':<12} {'用时h':>6} "
+        f"{'run_id':<10} {'arm':<4} {'seed':<4} {'采样步':>4} {'停止':<12} {'用时h':>6} "
         f"{'25%':>7} {'50%':>7} {'75%':>7} {'100%':>7} {'混合组/百份':>9} {'追加':>4} {'跳过':>4}"
     )
     lines.append(header)
@@ -293,7 +313,7 @@ def format_report(report: dict[str, Any]) -> str:
         tps = {tp["frac"]: tp for tp in rep["time_points"]}
         cells = [_fmt_rate(tps[k].get("eval"), tps[k]) for k in FRAC_KEYS]
         lines.append(
-            f"{rep['run_id']:<10} {str(rep['arm']):<4} {str(rep['seed']):<4} {rep['updates_done']:>4} "
+            f"{rep['run_id']:<10} {str(rep['arm']):<4} {str(rep['seed']):<4} {rep['sampling_steps']:>4} "
             f"{str(rep['stop_reason']):<12} {rep['hours']:>6.2f} "
             f"{cells[0]:>7} {cells[1]:>7} {cells[2]:>7} {cells[3]:>7} "
             f"{rep['signal']['mean_mixed_per_100']:>9} {rep['signal']['append_total']:>4} "
@@ -314,15 +334,17 @@ def format_report(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append("-- 资源总账 --")
     res_header = (
-        f"{'run_id':<10} {'总用时s':>7} {'history份/通过率':>16} {'token(历史+训练)':>18} {'token/h':>9} "
+        f"{'run_id':<10} {'训练秒':>7} {'评测秒':>7} {'合计秒':>7} {'history份/通过率':>16} {'生成token':>18} {'token/h':>9} "
         f"{'有效更新':>5} {'峰值显存GB':>7}"
     )
     lines.append(res_header)
     for rep in report["runs"]:
         h = rep.get("history")
-        hist_str = f"{h['samples']}/{float(h['pass_rate']) * 100:.1f}%" if h else "-"
+        hist_str = f"{h['samples']}/{float(h['pass_rate']) * 100:.1f}%" if h and h["samples"] else "-"
+        ev_s = rep.get("timepoint_eval_s")
+        duration = f"{ev_s:>8.1f} {rep['training_plus_eval_s']:>8.1f}" if ev_s is not None else "       —        —"
         lines.append(
-            f"{rep['run_id']:<10} {rep['elapsed_s']:>8.0f} {hist_str:>16} "
+            f"{rep['run_id']:<10} {rep['elapsed_s']:>8.0f} {duration} {hist_str:>16} "
             f"{str(rep['tokens']['total']):>18} {str(rep['tokens']['per_hour']):>9} "
             f"{str(rep['optimizer_updates']):>5} {rep['peak_vram_gb']:>7.2f}"
         )

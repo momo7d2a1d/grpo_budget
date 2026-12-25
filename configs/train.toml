@@ -12,11 +12,11 @@ advantage_eps = 1e-6
 # 裁剪系数与 KL 系数（首版 KL=0，每批更新一次）
 clip_eps = 0.2
 kl_coef = 0.0
-# 采样参数：与预实验一致（纯文本、关思考、温度 0.8、top-p 0.95、top-k 20、最多 384 新 token）
+# 正式训练的生成和打分均采用温度 1 的完整分布。pilot.toml 仍保留探索协议。
 enable_thinking = false
-temperature = 0.8
-top_p = 0.95
-top_k = 20
+temperature = 1.0
+top_p = 1.0
+top_k = 0
 max_new_tokens = 384
 # LoRA：r=8、alpha=16、dropout=0，BF16，冻结基座与视觉部分。
 # 目标层覆盖文本主干（已核实 Qwen3.5-2B 的模块名）：
@@ -36,7 +36,7 @@ micro_batch_size = 1
 # 首轮优先 BF16；训练启用梯度检查点、关闭训练缓存
 bf16 = true
 gradient_checkpointing = true
-# 限额：60 批（= 30 次更新）与 --updates / --max-minutes 任一先到即停
+# 60 个预算块最多支持 30 个采样步，跳过同奖批次时实际更新数更少
 max_blocks = 60
 # 每 5 步写一次检查点（第 5 步的检查点用于模拟中断/恢复）
 checkpoint_every = 5

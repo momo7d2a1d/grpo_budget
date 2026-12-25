@@ -1,0 +1,272 @@
+"""用可反传的微型 CPU 语言模型覆盖完整采样、优化、日志、断点和异常流程。"""
+import json
+from types import SimpleNamespace
+
+import pytest
+from budget import config, run_store, trainer as tr
+from budget.data import DataError
+from budget.judge import JudgeResult
+from budget.report import build_run_report
+
+torch = pytest.importorskip("torch")
+
+
+def read_rows(root, name="samples"):
+    return [json.loads(line) for line in (root / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+class Tokenizer:
+    eos_token_id = pad_token_id = 4
+
+    def apply_chat_template(self, messages, **kwargs):
+        return messages[0]["content"]
+
+    def __call__(self, text, **kwargs):
+        return {"input_ids": torch.tensor([[0, 1]])}
+
+    def decode(self, tokens, **kwargs):
+        return str(tokens[0])
+
+
+class TinyPolicy(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.transition = torch.nn.Parameter(torch.randn(5, 5) * 0.1)
+
+    def forward(self, input_ids, **kwargs):
+        return SimpleNamespace(logits=self.transition[input_ids])
+
+    def generate(self, input_ids, **kwargs):
+        assert kwargs["temperature"] == kwargs["top_p"] == kwargs["repetition_penalty"] == 1
+        assert kwargs["top_k"] == 0 and kwargs["output_scores"]
+        first = self(input_ids).logits[:, -1]
+        token = torch.randint(0, 4, (1, 1))
+        second = self(token).logits[:, -1]
+        result = torch.cat((input_ids, token, torch.tensor([[4]])), 1)
+        return SimpleNamespace(sequences=result, scores=(first, second))
+
+    def save_pretrained(self, path):
+        from pathlib import Path
+        Path(path).mkdir()
+        torch.save(self.state_dict(), Path(path) / "weights.pt")
+
+
+class PatternJudge:
+    def __init__(self, skip=0, fail=None, append=False):
+        self.count, self.skip, self.fail, self.append = 0, skip, fail, append
+
+    def judge(self, code, imports, tests):
+        self.count += 1
+        if self.count == self.fail:
+            return JudgeResult("infra_error", None, "backend_offline", 1.)
+        win = self.count > self.skip and self.count % 4 == 1
+        if self.append and 17 <= self.count <= 20:
+            win = False
+        return JudgeResult("passed" if win else "failed", float(win), None, 1.)
+
+
+@pytest.fixture
+def run(tmp_path, monkeypatch):
+    old = torch.get_num_threads()
+    torch.set_num_threads(1)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    tasks = {t: {"prompt": str(t), "signature": "def answer():"} for t in range(4)}
+    tests = {t: {"test_imports": [], "test_list": ["assert True"]} for t in tasks}
+    monkeypatch.setattr(tr, "_load_task_inputs", lambda: tasks)
+    monkeypatch.setattr(tr, "load_tests_index", lambda: (tests, "tiny"))
+    monkeypatch.setattr(tr, "_build_policy", lambda *args: (Tokenizer(), TinyPolicy(), {}))
+
+    def execute(name="trial", **kwargs):
+        cfg = config.load_config(tr.CONFIGS_DIR / "train.toml")
+        cfg.update(learning_rate=0.01, checkpoint_every=2)
+        params = dict(arm="E1", seed=17, run_id=name, updates=2, out_dir=tmp_path / name,
+                      cfg=cfg, model_dir="offline", judge=PatternJudge())
+        params.update(kwargs)
+        return tr.run_training(**params)["manifest"]
+
+    yield execute
+    torch.set_num_threads(old)
+
+
+def test_first_skip_and_actual_target(run, tmp_path):
+    result = run(judge=PatternJudge(skip=16))
+    assert result["sampling_steps"] == 3 and result["updates_done"] == result["optimizer_updates"] == 2
+    assert result["initial_adapter_sha256"] != result["final_adapter_sha256"]
+    root = tmp_path / "trial"
+    steps = read_rows(root, "steps")
+    assert [s["policy_version"] for s in steps] == [0, 0, 1]
+    assert steps[0]["ratio_dev_step1"] is None and steps[1]["ratio_dev_step1"] == 0
+    assert steps[1]["grad_norm_preclip"] > 0
+    assert len({r["sample_uid"] for r in read_rows(root)}) == 48
+    for r in read_rows(root):
+        assert len(r["old_logps"]) == len(r["completion_ids"]) == 2
+        assert r["policy_version"] == steps[r["step"]-1]["policy_version"]
+    report = build_run_report("trial", runs_root=tmp_path, eval_root=tmp_path)
+    assert report["updates_done"] == 2 and report["sampling_steps"] == 3
+
+
+@pytest.mark.parametrize("arm", ["E1", "E2", "E3", "E4", "E5", "E6"])
+def test_resume_matches_continuous_training(run, tmp_path, arm):
+    full = run("full", arm=arm)
+    half = run(arm=arm, stop_after=1)
+    root = tmp_path / "trial"
+    assert half["stop_reason"] == "stop_after"
+    after = run(arm=arm, resume_from=root / "checkpoints" / "step-1")
+    assert after["initial_adapter_sha256"] == full["initial_adapter_sha256"]
+    assert after["final_adapter_sha256"] == full["final_adapter_sha256"]
+    assert after["elapsed_s"] > half["elapsed_s"]
+    assert after["timings"]["load_s"] >= half["timings"]["load_s"]
+    assert after["timings"]["restore_s"] > 0
+    assert after["history"] is None or after["history"]["samples"] == 16
+    assert after["ledger"]["uncommitted_samples"] == 0
+    assert after["sessions"] == 2
+    left = read_rows(root)
+    right = read_rows(tmp_path / "full")
+    assert len(left) == len(right) == (32 if arm in ("E1", "E2") else 48)
+    assert len(set(r["sample_uid"] for r in left)) == len(left)
+    for x, y in zip(left, right):
+        assert x["select_reason"] and x["candidates"] and x["append_reason"]
+        assert {k:v for k,v in x.items() if k != "elapsed_ms"} == {k:v for k,v in y.items() if k != "elapsed_ms"}
+    for name in ("full", "trial"):
+        state, _ = tr.load_state_file(tmp_path / name / "checkpoints" / "step-2")
+        assert state.optimizer_updates == 2
+        if name == "full":
+            expected = state
+        else:
+            assert state == expected
+
+
+def test_append_visibility_and_single_group(run, tmp_path):
+    run(arm="E6", judge=PatternJudge(append=True), updates=1)
+    group = read_rows(tmp_path / "trial")[16:24]
+    assert len({s["group_id"] for s in group}) == 1
+    assert all(s["group_size"] == 8 and len(s["candidates"]) == 4 for s in group)
+    assert all(s["append_reason"] == "all_wrong_previous_success" for s in group)
+    assert all(s["prior"][str(s["task_id"])]["recent"] == 1 for s in group)
+    assert sum(s["reward"] for s in group) == 1
+
+
+def test_ledger_survives_crash_before_publish_and_trims_uncommitted_tail(run, tmp_path, monkeypatch):
+    full = run("full")
+    root = tmp_path / "trial"
+    orig = run_store.RunStore.commit
+
+    def crash(store, state, *args):
+        if state.step == 2:
+            raise OSError("simulated disk interruption")
+        return orig(store, state, *args)
+
+    with monkeypatch.context() as m:
+        m.setattr(run_store.RunStore, "commit", crash)
+        with pytest.raises(OSError, match="disk"):
+            run()
+    assert not (root / "checkpoints" / "step-2").exists()
+    with pytest.raises(DataError, match="中断"):
+        build_run_report("trial", runs_root=tmp_path, eval_root=tmp_path)
+    resumed = run(resume_from=root)
+    assert resumed["ledger"]["uncommitted_samples"] == 16
+    assert resumed["ledger"]["generated"] == 48
+    assert resumed["final_adapter_sha256"] == full["final_adapter_sha256"]
+    assert [s["step"] for s in read_rows(root, "steps")] == [1, 2]
+    assert len(read_rows(root)) == len(set(r["sample_uid"] for r in read_rows(root))) == 32
+    result = build_run_report("trial", runs_root=tmp_path, eval_root=tmp_path)
+    assert result["tokens"] == dict(history=0, train=64, uncommitted=32, total=96,
+                                     per_hour=result["tokens"]["per_hour"])
+
+
+def test_resume_partial_history_after_judge_failure(run, tmp_path):
+    root = tmp_path / "trial"
+    with pytest.raises(RuntimeError, match="infra_error"):
+        run(arm="E4", judge=PatternJudge(fail=6))
+    assert len(read_rows(root)) == 4 and not read_rows(root, "steps")
+    after = run(arm="E4", resume_from=root)
+    assert after["history"]["samples"] == 16
+    assert after["ledger"]["uncommitted_samples"] == 2
+    assert len(read_rows(root)) == 48
+    assert len(read_rows(root, "interruptions")) == 1
+
+
+def test_skip_cannot_bypass_block_cap(run):
+    result = run(judge=PatternJudge(skip=99), max_blocks=4)
+    assert result["stop_reason"] == "max_blocks"
+    assert result["sampling_steps"] == 2 and result["optimizer_updates"] == 0
+    assert result["initial_adapter_sha256"] == result["final_adapter_sha256"]
+
+
+def test_no_new_time_budget_on_resume(run, tmp_path, monkeypatch):
+    # 每份生成推进模拟时钟 1 秒，暂停期间的日历时间不计入训练。
+    now = [0.]
+    clock = SimpleNamespace(perf_counter=lambda: now[0])
+    monkeypatch.setattr(tr, "time", clock)
+    monkeypatch.setattr(run_store, "time", clock)
+    generate = tr._generate_one
+
+    def timed(*args):
+        now[0] += 1
+        return generate(*args)
+
+    monkeypatch.setattr(tr, "_generate_one", timed)
+    run(time_budget_minutes=20/60, stop_after=1)
+    now[0] += 500
+    root = tmp_path / "trial"
+    after = run(time_budget_minutes=20/60, resume_from=root)
+    assert after["stop_reason"] == "time_budget"
+    assert after["optimizer_updates"] == 1 and after["ledger"]["generated"] == 20
+    assert after["ledger"]["uncommitted_samples"] == 4
+    assert after["timings"]["wall_s"] == after["timings"]["gen_s"] == 20
+    assert len(read_rows(root)) == 16
+
+
+def test_resume_protocol_and_existing_files_protected(run, tmp_path):
+    run(stop_after=1)
+    root = tmp_path / "trial"
+    before = {p.name:p.read_bytes() for p in root.iterdir() if p.is_file()}
+    with pytest.raises(ValueError, match="非空"):
+        run()
+    for kwargs in [dict(seed=29), dict(arm="E2"), dict(time_budget_minutes=40.)]:
+        with pytest.raises(ValueError, match="不一致"):
+            run(resume_from=root, **kwargs)
+    assert before == {p.name:p.read_bytes() for p in root.iterdir() if p.is_file()}
+    assert run("other", seed=29)["initial_adapter_sha256"] != json.loads(before["config.json"])["initial_adapter_sha256"]
+
+
+def test_reject_mixed_versions_or_duplicate_samples():
+    records = [dict(sample_uid=i, policy_version=0) for i in range(16)]
+    for change in ({"policy_version": 1}, {"sample_uid": 0}):
+        with pytest.raises(RuntimeError, match="重复或跨策略"):
+            tr._update(None, None, records[:-1]+[dict(records[-1], **change)], {}, "cpu", 0)
+
+
+def test_reject_truncated_sampling_config():
+    with pytest.raises(ValueError, match="top_k"):
+        tr.generation_settings(dict(temperature=0.8, top_p=0.95, top_k=20), 1, 1)
+
+
+def test_preflight_before_loading_model(run, monkeypatch, tmp_path):
+    from budget import eval as evaluation
+    def unavailable():
+        raise RuntimeError("isolation not available")
+    monkeypatch.setattr(tr, "require_isolation", unavailable)
+    monkeypatch.setattr(evaluation, "require_isolation", unavailable)
+    monkeypatch.setattr(tr, "_build_policy", lambda *args: pytest.fail("提前加载模型"))
+    with pytest.raises(RuntimeError, match="isolation"):
+        run(judge=None)
+    with pytest.raises(RuntimeError, match="isolation"):
+        evaluation.run_eval(model_dir="fake", split="validation", out_root=tmp_path, label="mock")
+    assert not list(tmp_path.iterdir())
+
+
+def test_no_dispatch_after_time_cap_during_history(run, tmp_path, monkeypatch):
+    now = [0.]
+    clock = SimpleNamespace(perf_counter=lambda: now[0])
+    monkeypatch.setattr(tr, "time", clock)
+    monkeypatch.setattr(run_store, "time", clock)
+    class SlowJudge(PatternJudge):
+        def judge(self, *args):
+            now[0] += 1
+            return super().judge(*args)
+    after = run(arm="E4", judge=SlowJudge(), time_budget_minutes=5/60)
+    assert after["ledger"]["generated"] == 5
+    assert after["history"]["samples"] == 4 and not after["history"]["complete"]
+    assert after["stop_reason"] == "time_budget" and after["sampling_steps"] == 0
+    assert not read_rows(tmp_path / "trial", "steps")

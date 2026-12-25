@@ -7,6 +7,8 @@ GRPO 自适应采样与训练效率优化。用 Qwen3.5-2B 在 MBPP 函数生成
 
 研究对象是两种采样策略：**A 选题**（按历史通过率优先练接近 50% 的题）与 **B 追加**（首题首批全错且上次有成功时，补原题四份）。实现依据为《项目二 GRPO 自适应采样 V2.0》计划文档 03–13 节。
 
+**当前进度**　V3.0 第一阶段已完成本地工程验证。新协议还没有运行 2B GPU 训练。下文 seed 17 成绩均为历史实验。
+
 ## 环境
 
 - Python >= 3.11（本机开发用 3.13；云端训练环境在阶段 1 固定版本）
@@ -17,14 +19,16 @@ python -m venv .venv
 python -m pip install -e ".[dev]"
 ```
 
-可选依赖组（按需安装；只装 `dev` 也能运行帮助命令与离线测试，不下载模型）：
+按需选择依赖组。只装 `dev` 可以运行帮助和基础测试，依赖训练组件的测试会显式跳过。
 
 | 组 | 内容 | 安装时机 |
 |---|---|---|
-| `dev` | pytest | 安装后即可 |
+| `dev` | pytest | 基础离线测试 |
+| `test` | pytest、torch、numpy | CPU 训练器单测 |
+| `integration` | pytest、torch、Transformers、PEFT、Accelerate | 微型 Qwen 集成测试 |
 | `data` | pyarrow（缺 raw 文件时重新下载 parquet 用） | 需要重新下载数据时 |
 | `train` | torch / transformers / peft / trl / accelerate | 阶段 2（需 GPU） |
-| `judge` | 隔离判题依赖 | 阶段 1 落地后填写 |
+| `judge` | 无额外 Python 依赖 | 需要 Docker 和本地镜像 |
 | `plot` | matplotlib（三张曲线） | 阶段 4 画图时 |
 
 ## 命令
@@ -38,7 +42,7 @@ python -m pip install -e ".[dev]"
 | `python -m budget diagnose --run-id <id>` | 运行诊断（模拟运行 runs/sim 与预实验运行 runs/real） | 可用 |
 | `python -m budget pilot --tasks 10 --dry-run` / `--execute --run-id pilot10` | 10 题预实验（`--execute` 需 GPU 与 `--model-dir`） | 可用 |
 | `python -m budget judge --run-id pilot10 --backend isolated` | 批量判题（本机 Docker 一次性容器；`--self-test` 跑 last_nonnegative 自检） | 可用 |
-| `python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17` | 单卡 GRPO 训练（E1–E6 多臂；需 GPU 与 `--model-dir`） | 可用 |
+| `python -m budget train --arm E1 --seed 17 --updates 20 --run-id v3-smoke17 --model-dir <M>` | 单卡 GRPO 训练（E1–E6 多臂；需 GPU 与 `--model-dir`） | 可用 |
 | `python -m budget eval --split validation --model-dir <M> [--run-id <id> --step N]` | 基座/检查点评测（贪心、同模板、每题一次） | 可用 |
 | `python -m budget report --run-ids e1-s17,... --time-budget-minutes 90` | 同卡时汇总：验证时间点成绩、达标用时、资源总账 | 可用 |
 | `python scripts/make_curves.py` | 阶段 4：三张曲线（需 `pip install -e ".[plot]"`；读 runs/ 与 runs/eval/） | 可用 |
@@ -86,8 +90,8 @@ python -m budget diagnose --run-id s1224-b2
 
 ```bash
 # 云端（有 GPU）：先 dry-run 再生成 10 题 × 3 批 × 4 份 = 120 份
-python -m budget pilot --tasks 10 --dry-run --model-dir <权重目录>
-python -m budget pilot --tasks 10 --run-id pilot10 --execute --model-dir <权重目录>
+python -m budget pilot --tasks 10 --dry-run --model-dir "$MODEL_DIR"
+python -m budget pilot --tasks 10 --run-id pilot10 --execute --model-dir "$MODEL_DIR"
 # 本机（Docker Desktop 已启动，镜像 python:3.11-slim）：
 python -m budget judge --self-test --backend isolated       # 文档 05 自检（last_nonnegative）
 python -m budget judge --run-id pilot10 --backend isolated  # 隔离判题 + 参考解检查
@@ -102,37 +106,60 @@ python -m budget diagnose --run-id pilot10                  # 两种分析 + 扩
   混合组对照）、选题回放（固定 vs 动态）、扩量门槛（参考解/账目/infra_error/截断率≤10%/首批有对有错≥2 题）、
   100 题（1,200 份）用时外推。
 
-## 训练（runs/real/，阶段 2）
+## V3.0 第一阶段的训练协议
+
+新运行使用恢复格式 `grpo_budget.train/2`。原来的 `smoke17`、`e1-s17` 等目录仅用于复核历史结果。请为新实验分配新编号。历史报告来自提交 `9d17e50` 下的旧协议。
+
+### 运行前自检
 
 ```bash
-# 云端（GPU；模型目录与 pilot 相同）：前 5 步 + 检查点（模拟中断）
-python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17 \
-  --model-dir /root/autodl-tmp/models/Qwen3.5-2B --stop-after 5
-# 从检查点续到 20 步（恢复时自动核对 步数/随机状态/历史表/下一块候选/剩余预算）
-python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17 \
-  --model-dir /root/autodl-tmp/models/Qwen3.5-2B --resume runs/real/smoke17
+python -m pytest -q -rs
+python -m budget judge --backend isolated --self-test
 ```
 
-- **E1**：每块均匀抽 2 道不同题 × 4 份（16 份/步）；组内优势 `(r−m)/(s+1e-6)`（s=0 整组置零）、
-  token 级裁剪损失（旧值/优势停梯度）、三层均值 + 微批量权重 `1/(G·n_g)`、无信号跳过优化器；
-  LoRA 目标层覆盖文本主干（q/k/v/o_proj + linear_attn 投影），冻结视觉塔与 mtp（启动时打印命中并断言）。
-- 云端判题用受限子进程版（同一 `sandbox_runner.py`；超时 + rlimit + 降权，能 `unshare -n` 就断网）。
-- 产物：`config.json`、`manifest.json`（LoRA 命中报告、耗时、显存、账目）、`steps.jsonl`（每步训练信号）、
-  `samples.jsonl`、`checkpoints/step-N/`（`adapter/` + `optimizer.pt` + `state.json` + `rng.pt`）、`train_summary.json`；
-  限额：`--updates` / `--max-blocks`（默认 60）/ `--time-budget-minutes T` 任一先到即停并报告真实步数。
+- 离线单测不执行模型生成的代码。安装 `.[integration]` 后，`tests/test_qwen_cpu.py` 会用两层随机初始化的 Qwen3.5、真实 PEFT LoRA 和合成奖励，验证 CPU 采样、反传、恢复和适配器重载。测试不下载模型。
+- 真实判题需要能够启动一次性 Linux 容器的专用工作机、本地 Docker 引擎和本地 `python:3.11-slim` 镜像。程序禁止自动拉取镜像，候选和断言仅通过 stdin 传入。每次容器内执行前都核验网络接口、只读根文件系统、非特权身份、有效能力与禁止提权标记。训练和评测在加载模型前先发送一个固定探针。无法提供这些条件的 GPU 工作机需先更换判题环境。
+- 训练初始化前和挂载 LoRA 前固定随机种子。生成使用温度 1、top-p 1、top-k 0、重复惩罚 1。旧 logp 直接从生成时返回的采样分数抽取，包含真实 EOS。训练按相同前缀计算新 logp。第一批全同奖时，首次比率检查延迟至第一批真实更新。检查 `ratio_dev_step1` 和 `grad_norm_preclip`，排查非有限值或异常漂移。
+- `--learning-rate` 覆盖 `configs/train.toml` 中的 1e-6，运行名不影响参数。预实验 `pilot.toml` 仍使用原有探索设置。
 
-### 阶段 3：E1–E6 多臂、同卡时 T 与评测
+### 暂停与恢复
+
+以下示例用于已准备好隔离和权重的工作机。先将 `MODEL_DIR` 指向本地模型目录。
 
 ```bash
-# 云端：T=90 分钟总时长（端到端含加载/首轮历史），到点即停；--updates 给足，让 T 生效
-# 注意 --max-blocks 也要给足：默认 60 块=30 步，会在 T 之前先停（stop_reason=max_blocks）
-python -m budget train --arm E4 --seed 17 --updates 200 --run-id e4-s17 \
-  --model-dir <权重目录> --time-budget-minutes 90 --max-blocks 400
+python -m budget train --arm E1 --seed 17 --updates 20 --run-id v3-smoke17 \
+  --model-dir "$MODEL_DIR" --learning-rate 1e-6 --stop-after 5
+python -m budget train --arm E1 --seed 17 --updates 20 --run-id v3-smoke17 \
+  --model-dir "$MODEL_DIR" --learning-rate 1e-6 --resume runs/real/v3-smoke17
+```
+
+| 记录 | 解释 |
+|---|---|
+| `config.json` | 训练协议、生效学习率和生成参数、初始适配器校验值、依赖与硬件。恢复时校验协议一致性。 |
+| `steps.jsonl` | 每个完整采样步 2 个预算块，共 16 份回答。`policy_version` 是采样前已更新次数，`optimizer_updates` 是该步结束后的更新次数。 |
+| `samples.jsonl` | 逐份记录组号、题号、候选、选题与追加原因、策略版本、回答 token 和旧 logp。A/B 臂记录选择前可见历史。 |
+| `recovery.pt` | 保存最新已提交的训练参数、优化器、随机流、历史与日志位置。每个完整采样步和每道完整冷启动题原子更新。 |
+| `checkpoints/step-N/`、`checkpoint_times.json` | 评测适配器、状态摘要和实际完成保存的时刻。N 是采样步编号。 |
+| `cost.json`、`interruptions.jsonl` | 实际累计时间、生成份数与 token、已启动预算块及异常信息。未完成批次也消耗预算。 |
+| `manifest.json`、`train_summary.json` | 区分采样步、真实更新和跳过。资源账中的 `uncommitted_samples` 是实际生成但未进入已提交记录的回答。 |
+
+`--updates` 以实际优化器更新次数为准，`--stop-after` 按完整采样步暂停。恢复时沿用相同运行编号、模型、依赖、配置和预算，仅移除暂停参数并添加 `--resume`。只能从最新已提交位置续跑，避免重复应用旧更新。中断后程序会截掉未提交的日志尾部，已经生成的回答仍计入成本。单个目录同时只运行一个训练进程。
+
+`--time-budget-minutes` 按多次进程实际累计运行时间控制，包含初始化、恢复、冷启动、生成、判题、更新及检查点写入，排除停机间隔。每份生成前检查剩余时间。已经派发的工作和收尾保存可能略超时，未完成的批次不更新参数。独立 `eval` 的耗时另计，训练时限不能替代云平台费用上限。突然断电或强制终止时，尚未写入最后一条开销记录的部分无法精确追溯。
+
+### E1–E6 多臂与时间点评测
+
+```bash
+# 示例预算含加载与首轮历史，验证另计。
+# 注意 --max-blocks 也要给足：默认 60 块最多支持 30 个采样步，会在 T 之前先停（stop_reason=max_blocks）
+python -m budget train --arm E4 --seed 17 --updates 200 --run-id v3-e4-s17 \
+  --model-dir "$MODEL_DIR" --time-budget-minutes 90 --max-blocks 400
 # 评测：基座 E0 / 单个检查点 / 时间点批量
-python -m budget eval --split validation --model-dir <权重目录> --label e0
-python -m budget eval --split validation --model-dir <权重目录> --run-id e4-s17 --step 20
-python -m budget eval --split validation --model-dir <权重目录> --run-id e4-s17 \
+python -m budget eval --out-root runs/eval/v3 --split validation --model-dir "$MODEL_DIR" --label e0
+python -m budget eval --out-root runs/eval/v3 --split validation --model-dir "$MODEL_DIR" --run-id v3-e4-s17 --step 20
+python -m budget eval --out-root runs/eval/v3 --split validation --model-dir "$MODEL_DIR" --run-id v3-e4-s17 \
   --time-points --time-budget-minutes 90        # 25/50/75/100% 各取已存检查点里「未超过上限的最后一步」
+python -m budget report --eval-root runs/eval/v3 --run-ids v3-e4-s17 --time-budget-minutes 90
 # 汇总（本机，读 runs/real 与 runs/eval 拷回的产物）：时间点成绩 / 达标用时 / 资源总账
 python -m budget report --run-ids e1-s17,e2-s17,e3-s17,e4-s17,e5-s17,e6-s17 \
   --time-budget-minutes 90 --threshold 0.6 --baseline e1-s17
@@ -148,7 +175,7 @@ python -m budget report --run-ids e1-s17,e2-s17,e3-s17,e4-s17,e5-s17,e6-s17 \
   产物记「未评」；token 曲线按 completion_tokens 求和（首轮历史 + 到该步的训练样本）；达标节约比例
   只在两组都达标时有定义。
 
-**seed 17 结果**（T=90 分钟，RTX 4080 SUPER 单卡；2026-12-24 18:23 → 12-25 03:38；E1 时间点评测于 12-25 在 3090 实例补跑）
+**历史协议 seed 17 结果**（T=90 分钟，RTX 4080 SUPER 单卡；2026-12-24 18:23 → 12-25 03:38；E1 时间点评测于 12-25 在 3090 实例补跑）
 
 | 臂 | 步数 | 预算份数 | 有效更新 | 无信号跳过 | 追加 | 混合组/百份 | 25% | 50% | 75% | 100% |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -168,7 +195,7 @@ python -m budget report --run-ids e1-s17,e2-s17,e3-s17,e4-s17,e5-s17,e6-s17 \
 - 训练信号差异存在：E2 同题 8 份全同奖多，12 次无信号跳过（E1 仅 1 次）；E5/E6 的 B 追加分别触发 7/9 次；
   E6 生成 token 最多（86,643，约 5.7 万/h）。E3–E6 首轮历史均 476 份、通过率 42.4%（同 seed 共享起点）。
 - 过程记录：E1 首次评测因选中未存检查点的步（19/38/55/74；检查点每 5 步才存）失败，修复为
-  「只在已存检查点的步里挑」后补跑通过。种子 29/43、测试集 257 题（配置锁定后）与曲线/最终报告属阶段 4，未做。
+  「只在已存检查点的步里挑」后补跑通过。种子 29/43 与测试集 257 题仍未评测。
 
 ## 最终报告与交付（阶段 4）
 
@@ -178,7 +205,7 @@ python -m budget report --run-ids e1-s17,e2-s17,e3-s17,e4-s17,e5-s17,e6-s17 \
   `fig3_mixed_vs_step.png`（混合组占比随更新步）；重画：`pip install -e ".[plot]" && python scripts/make_curves.py`。
 - 归因诊断：`python scripts/diag_seed17.py`（先验校准、选题轨迹、评估配对比较）。
 - 一句话结论：T=90 分钟 × LoRA r=8 × lr=1e-6 × 119 道训练题下，六臂验证集均 21/42 = 50.0%（持平 E0，60% 阈值未达标）；
-  归因为训练量不足（文本变化 2–5/42 题、先验校准不随训练改善）+ A 选题杠杆小（52.9% 的题分数为 0）；
+  训练量不足和难度分布是待验证的可能原因。
   lr 1e-5 / 5e-5 两次 45 分钟试点只增加输出波动（变化题数 9→25/42），通过率在 21–23/42 波动。
 
 ## 目录结构
@@ -201,6 +228,7 @@ grpo_budget/
 │   ├── sandbox_runner.py   容器内运行的判题小程序（S1-3）
 │   ├── simulate.py         模拟闭环：选题/补采/记账/落盘 + simulate 命令（M4）
 │   ├── pilot.py            10 题预实验：dry-run 检查 + 真实生成落盘（S1-2）
+│   ├── run_store.py        原子恢复点、累计开销与参数校验
 │   ├── trainer.py          GRPO 训练器：E1–E6 多臂 / 优势 / 裁剪损失 / LoRA / 检查点恢复（阶段 2–3）
 │   ├── eval.py             聚合指标与 diagnose 命令（模拟 + 预实验诊断，S1-4）；eval 子命令（阶段 3）
 │   └── report.py           同卡时汇总：时间点成绩、达标用时、资源总账（阶段 3）
@@ -218,7 +246,7 @@ grpo_budget/
 - [x] M3 决策：A/B 纯函数 + 两条手算路径
 - [x] M4 模拟闭环：`simulate` 可复现、预算守恒、账目可审计
 - [x] 阶段 1：接入 Qwen3.5-2B 与隔离判题，10 题预实验，扩到 100 题
-- [x] 阶段 2：固定 GRPO 训练器与 20 步试训（smoke17：20/20 步、320 份、1 次无信号跳过、恢复核对通过）
+- [x] 阶段 2：固定 GRPO 训练器与 20 步试训（smoke17：20 个采样步、19 次更新、320 份、1 次无信号跳过、恢复核对通过）
 - [x] 阶段 3：E0–E6 对照实验（seed 17 六臂 × 90 分钟完成：各时间点验证通过率均 50.0% 持平 E0；种子 29/43 待跑）
 - [x] 阶段 4：报告与交付（REPORT.md、PROJECT_STATUS.md、三张曲线、离线诊断脚本；种子 29/43 与测试集未做）
 

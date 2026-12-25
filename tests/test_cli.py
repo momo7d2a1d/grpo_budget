@@ -76,6 +76,19 @@ def test_train_requires_model_dir(capsys):
     assert "model-dir" in capsys.readouterr().err
 
 
+def test_training_lr_override_is_explicit(tmp_path, monkeypatch):
+    from budget import trainer
+    seen = []
+    def capture(**args):
+        seen.append(args["cfg"]["learning_rate"])
+        raise RuntimeError("stop before model load")
+    monkeypatch.setattr(trainer, "run_training", capture)
+    common = ["train", "--arm", "E1", "--run-id", "looks-like-lr2e5",
+              "--model-dir", "fake", "--out-root", str(tmp_path)]
+    assert main(common) == main(common + ["--learning-rate", "2e-5"]) == 1
+    assert seen == [1e-6, 2e-5]
+
+
 def test_pilot_requires_a_mode():
     # --dry-run 与 --execute 必须二选一，缺了应被 argparse 拒绝（退出码 2）
     with pytest.raises(SystemExit) as exc_info:

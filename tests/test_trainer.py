@@ -14,7 +14,7 @@ import os
 import random
 
 import pytest
-import torch
+torch = pytest.importorskip("torch", reason="完整训练器测试需要安装 .[test]")
 
 from budget.trainer import (
     TrainState,

@@ -73,67 +73,60 @@ def test_unparseable_or_bad_output_is_infra_error(monkeypatch):
     assert out.status == "infra_error" and out.error_code == "sandbox_bad_result"
 
 
-# ---------------------------------------------------------------------------
-# 受限子进程版（阶段 2，云端训练判题用）：同样用假 subprocess 验证状态映射
-# ---------------------------------------------------------------------------
+def test_only_stdin_carries_candidate_and_docker_restrictions_are_mandatory(monkeypatch):
+    import json
+    def fake(cmd, **kwargs):
+        for option, value in {
+            "--network": "none", "--user": "65534:65534", "--cap-drop": "ALL",
+            "--security-opt": "no-new-privileges", "--pids-limit": "64",
+        }.items():
+            assert cmd[cmd.index(option)+1] == value
+        assert "--read-only" in cmd and "--pull=never" in cmd
+        assert "-v" not in cmd and "--mount" not in cmd
+        assert "candidate_marker" not in " ".join(cmd)
+        assert json.loads(kwargs["input"])["code"] == "candidate_marker"
+        return FakeProc(0, '{"status":"passed"}')
+    monkeypatch.setattr(sb.subprocess, "run", fake)
+    assert sb.run_isolated("candidate_marker", [], ["assert True"]).status == "passed"
 
 
-def _patch_subprocess_runner(monkeypatch, proc=None, exc=None):
-    """把 sandbox.subprocess.run 换成假实现，并关闭 unshare 探测。"""
-    def fake_run(cmd, **kwargs):
-        if exc is not None:
-            raise exc
-        return proc
-
-    monkeypatch.setattr(sb.subprocess, "run", fake_run)
-    monkeypatch.setattr(sb, "_UNSHARE_AVAILABLE", False)
-
-
-def test_subprocess_runner_json_passed_and_failed(monkeypatch):
-    _patch_subprocess_runner(monkeypatch, FakeProc(0, '{"status": "passed", "error_code": null, "detail": null}\n'))
-    out = sb.run_isolated_subprocess("pass", [], ["assert True"])
-    assert out.status == "passed" and out.error_code is None
-
-    _patch_subprocess_runner(monkeypatch, FakeProc(0, '{"status": "failed", "error_code": "wrong_answer", "detail": "x"}\n'))
-    out = sb.run_isolated_subprocess("pass", [], ["assert False"])
-    assert out.status == "failed" and out.error_code == "wrong_answer"
+def test_unavailable_daemon_image_or_probe_aborts(monkeypatch):
+    import pytest
+    for daemon, image in [(False, True), (True, False), (True, True)]:
+        monkeypatch.setattr(sb, "docker_available", lambda: (daemon, "daemon"))
+        monkeypatch.setattr(sb, "image_present", lambda: image)
+        _patch(monkeypatch, FakeProc(0, '{"status":"infra_error"}'))
+        with pytest.raises(RuntimeError, match="判题"):
+            sb.require_isolation()
 
 
-def test_subprocess_runner_timeout_and_failure_mapping(monkeypatch):
-    # coreutils timeout 超时 → 退出码 124 → timeout
-    _patch_subprocess_runner(monkeypatch, FakeProc(124, "", ""))
-    out = sb.run_isolated_subprocess("while True: pass", [], [])
-    assert out.status == "timeout" and out.error_code == "timeout"
-
-    # 子进程被信号杀（例如 OOM/RLIMIT）→ failed（不是 infra）
-    _patch_subprocess_runner(monkeypatch, FakeProc(-9, "", ""))
-    out = sb.run_isolated_subprocess("x", [], [])
-    assert out.status == "failed" and out.error_code == "process_killed"
-
-    # 宿主兜底超时 → infra_error
-    _patch_subprocess_runner(monkeypatch, exc=subprocess.TimeoutExpired(cmd="python", timeout=20))
-    out = sb.run_isolated_subprocess("pass", [], [])
-    assert out.status == "infra_error" and out.error_code == "process_timeout"
-
-    # 找不到解释器 → infra_error
-    _patch_subprocess_runner(monkeypatch, exc=FileNotFoundError("python"))
-    out = sb.run_isolated_subprocess("pass", [], [])
-    assert out.status == "infra_error" and out.error_code == "sandbox_missing"
-
-    # 起了但没输出结果行 → infra_error
-    _patch_subprocess_runner(monkeypatch, FakeProc(1, "", "boom"))
-    out = sb.run_isolated_subprocess("pass", [], [])
-    assert out.status == "infra_error" and out.error_code == "sandbox_no_result"
+def test_candidate_never_runs_when_isolation_check_fails(monkeypatch, capsys):
+    from budget import sandbox_runner
+    monkeypatch.setattr(sandbox_runner, "isolation_ready", lambda: False)
+    monkeypatch.setattr(sandbox_runner, "run_case", lambda payload: 1/0)
+    sandbox_runner.main()
+    assert "infra_error" in capsys.readouterr().out
 
 
-def test_subprocess_sandbox_capabilities_shape(monkeypatch):
-    monkeypatch.setattr(sb, "_UNSHARE_AVAILABLE", False)
-    caps = sb.subprocess_sandbox_capabilities()
-    assert set(caps) == {"unshare_network", "setpriv_drop_user", "timeout_binary", "root"}
-    assert caps["unshare_network"] is False
+def test_runner_checks_readonly_uid_network_and_privileges(monkeypatch):
+    from types import SimpleNamespace
+    from budget import sandbox_runner as sr
+    # 独立替换 runner 的 os，避免修改宿主进程权限或读取 /proc。
+    fake = SimpleNamespace(geteuid=lambda: 65534, getegid=lambda: 65534, getgroups=lambda: [],
+                           statvfs=lambda _: SimpleNamespace(f_flag=1), ST_RDONLY=1)
+    monkeypatch.setattr(sr, "os", fake)
+    monkeypatch.setattr(sr, "Path", lambda p: SimpleNamespace(read_text=lambda: "NoNewPrivs: 1\nCapEff: 0"))
+    monkeypatch.setattr(sr.socket, "if_nameindex", lambda: [(1, "lo")])
+    assert sr.isolation_ready()
+    for k, value in [("geteuid", lambda: 0), ("getgroups", lambda: [0]),
+                     ("statvfs", lambda _: SimpleNamespace(f_flag=0))]:
+        with monkeypatch.context() as m:
+            m.setattr(fake, k, value)
+            assert not sr.isolation_ready()
+    monkeypatch.setattr(sr.socket, "if_nameindex", lambda: [(1, "lo"), (2, "eth0")])
+    assert not sr.isolation_ready()
 
 
-def test_pick_runner_python_falls_back_to_sys_executable(monkeypatch):
-    # 没有系统 /usr/bin/python3 时退回当前解释器
-    monkeypatch.setattr(sb.os.path, "exists", lambda path: False)
-    assert sb._pick_runner_python() == sb.sys.executable
+def test_nonzero_exit_does_not_trust_success_json(monkeypatch):
+    _patch(monkeypatch, FakeProc(125, '{"status":"passed"}'))
+    assert sb.run_isolated("pass", [], []).status == "infra_error"

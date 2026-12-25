@@ -115,6 +115,15 @@ def test_build_run_report_missing_run_raises(tmp_path):
         build_run_report("no-such", runs_root=tmp_path / "real", eval_root=tmp_path / "eval")
 
 
+def test_use_completed_save_time_and_skip_unarchived_steps(tmp_path):
+    _make_run(tmp_path, "e4", elapsed=[100, 140, 145, 301])
+    _write_json(tmp_path / "real/e4/checkpoint_times.json", {"1": 110, "3": 155, "4": 312})
+    rep = build_run_report("e4", runs_root=tmp_path / "real", eval_root=tmp_path / "eval",
+                           time_budget_minutes=10)
+    assert [(p["step"], p["elapsed_s"]) for p in rep["time_points"]] == [
+        (1, 110), (3, 155), (4, 312), (4, 312)]
+
+
 def test_report_prefers_eval_step_over_pick(tmp_path):
     # 检查点每 checkpoint_every 步才存：评测产物里的 step 才是真正评测的完整检查点
     _make_run(tmp_path, "e4-s17", eval_rates={"50": 0.5})
@@ -149,6 +158,18 @@ def test_threshold_first_hit_and_savings(tmp_path):
     # E1 无首轮历史：token 只有训练部分
     e1 = next(r for r in rep["runs"] if r["run_id"] == "e1-s17")
     assert e1["tokens"]["history"] == 0 and e1["tokens"]["total"] == 6 * 16 * 50
+
+
+def test_eval_time_separate_and_unknown_for_legacy_runs(tmp_path):
+    _make_run(tmp_path, "a", eval_rates={"50": 0.5, "75": 0.55})
+    paths = dict(runs_root=tmp_path / "real", eval_root=tmp_path / "eval")
+    assert build_run_report("a", **paths)["training_plus_eval_s"] is None
+    for path in paths["eval_root"].glob("*.summary.json"):
+        _write_json(path, dict(json.loads(path.read_text()), eval_wall_s=7.5))
+    report = build_report(["a"], **paths)
+    assert report["runs"][0]["timepoint_eval_s"] == 15
+    assert report["runs"][0]["training_plus_eval_s"] == 5415
+    assert "5415.0" in format_report(report)
 
 
 def test_threshold_not_reached_and_missing_eval(tmp_path):

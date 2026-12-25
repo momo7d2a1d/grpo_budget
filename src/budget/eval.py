@@ -22,6 +22,7 @@ import argparse
 import json
 import random
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -38,7 +39,7 @@ from budget.policy import (
     update_first_batch,
 )
 from budget.rollout import _first_int, build_prompt, completion_stats, derive_seed
-from budget.sandbox import run_isolated_subprocess
+from budget.sandbox import require_isolation
 from budget.simulate import RUNS_DIR, load_events
 from budget.trainer import disable_hub_kernels
 
@@ -561,6 +562,21 @@ def pick_time_steps(
     return picks
 
 
+def timed_steps(run_dir: str | Path) -> list[dict[str, Any]]:
+    """新运行使用已完成保存的时间。旧运行只有采样步耗时，保持原来的口径。"""
+    root = Path(run_dir)
+    steps = _read_jsonl(root / "steps.jsonl")
+    index = root / "checkpoint_times.json"
+    if index.is_file():
+        times = json.loads(index.read_text(encoding="utf-8"))
+        for row in steps:
+            key = str(row["step"])
+            row["archived"] = key in times
+            if key in times:
+                row["elapsed_s"] = times[key]
+    return steps
+
+
 def available_checkpoint_steps(run_dir: str | Path) -> list[int]:
     """运行目录下真正存了检查点（含 adapter/）的步号列表（升序）。"""
     ckpt_root = Path(run_dir) / "checkpoints"
@@ -613,10 +629,14 @@ def run_eval(
 
     - 模型：Qwen3.5-2B 基座（adapter_dir=None，即 E0）或 基座 + LoRA adapter；
     - 生成：do_sample=False（贪心）、max_new_tokens、关闭思考；贪心无随机，可批量生成提速（左填充）；
-    - 判题：parse_candidate_code + 隔离判题后端（默认受限子进程版）；
+    - 判题：parse_candidate_code + 隔离判题后端（一次性 Docker 容器）；
     - 落盘：<out_root>/<label>--<split>.jsonl（逐题）与 .summary.json（汇总）。
     返回 summary 字典。
     """
+    eval_start = time.perf_counter()
+    if judge is None:
+        require_isolation()
+        judge = IsolatedJudge()
     disable_hub_kernels()  # 与训练一致：关掉 transformers v5 的 hub kernels 联网校验
     import torch
     import transformers
@@ -624,8 +644,6 @@ def run_eval(
 
     from budget.rollout import _load_model
 
-    if judge is None:
-        judge = IsolatedJudge(runner=run_isolated_subprocess)
     prompts, tests_by_task = load_split(split)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -693,6 +711,7 @@ def run_eval(
 
     summary = summarize_eval_rows(rows)
     summary.update({
+        "eval_wall_s": time.perf_counter() - eval_start,
         "label": label,
         "split": split,
         "max_new_tokens": int(max_new_tokens),
@@ -738,7 +757,8 @@ def cmd_eval(args: argparse.Namespace) -> int:
             # 检查点每 checkpoint_every 步才存：只在真正存了检查点的步里挑「未超过上限的最后一步」
             available = available_checkpoint_steps(run_dir)
             picks = pick_time_steps(
-                _read_jsonl(steps_path), float(args.time_budget_minutes), available_steps=available,
+                [r for r in timed_steps(run_dir) if r.get("archived", True)],
+                float(args.time_budget_minutes), available_steps=available,
             )
             print(
                 f"[eval] {args.run_id} 时间点（T={args.time_budget_minutes} 分钟，"

@@ -23,6 +23,8 @@ data = ["pyarrow>=15"]
 train = ["torch", "transformers>=5", "peft", "trl", "accelerate"]
 # 阶段 1 落地隔离判题后端后填写
 judge = []
+# 阶段 4 画三张曲线（scripts/make_curves.py）
+plot = ["matplotlib>=3.8"]
 
 [project.scripts]
 # 控制台入口 `budget ...`，与 `python -m budget ...` 等价

@@ -25,6 +25,7 @@ python -m pip install -e ".[dev]"
 | `data` | pyarrow（缺 raw 文件时重新下载 parquet 用） | 需要重新下载数据时 |
 | `train` | torch / transformers / peft / trl / accelerate | 阶段 2（需 GPU） |
 | `judge` | 隔离判题依赖 | 阶段 1 落地后填写 |
+| `plot` | matplotlib（三张曲线） | 阶段 4 画图时 |
 
 ## 命令
 
@@ -40,6 +41,8 @@ python -m pip install -e ".[dev]"
 | `python -m budget train --arm E1 --seed 17 --updates 20 --run-id smoke17` | 单卡 GRPO 训练（E1–E6 多臂；需 GPU 与 `--model-dir`） | 可用 |
 | `python -m budget eval --split validation --model-dir <M> [--run-id <id> --step N]` | 基座/检查点评测（贪心、同模板、每题一次） | 可用 |
 | `python -m budget report --run-ids e1-s17,... --time-budget-minutes 90` | 同卡时汇总：验证时间点成绩、达标用时、资源总账 | 可用 |
+| `python scripts/make_curves.py` | 阶段 4：三张曲线（需 `pip install -e ".[plot]"`；读 runs/ 与 runs/eval/） | 可用 |
+| `python scripts/diag_seed17.py` | 阶段 4：seed 17 离线诊断（先验校准 / 选题轨迹 / 配对比较） | 可用 |
 
 未实现的子命令返回退出码 3 并提示所属里程碑（argparse 的参数错误是退出码 2）。
 
@@ -167,6 +170,17 @@ python -m budget report --run-ids e1-s17,e2-s17,e3-s17,e4-s17,e5-s17,e6-s17 \
 - 过程记录：E1 首次评测因选中未存检查点的步（19/38/55/74；检查点每 5 步才存）失败，修复为
   「只在已存检查点的步里挑」后补跑通过。种子 29/43、测试集 257 题（配置锁定后）与曲线/最终报告属阶段 4，未做。
 
+## 最终报告与交付（阶段 4）
+
+- [REPORT.md](REPORT.md)：最终报告（结论摘要、实验设置、主/次指标、资源总账、归因诊断、lr 试点、同题案例、边界与复现、简历 bullet 与面试复盘）。
+- [PROJECT_STATUS.md](PROJECT_STATUS.md)：交接状态（已做 / 未做 / 证据位置 / 费用 / 阻塞点 / 下一条命令）。
+- 三张曲线：`docs/figs/fig1_val_vs_gpu_hours.png`（验证通过率随 GPU 小时）、`fig2_val_vs_tokens.png`（随生成 token）、
+  `fig3_mixed_vs_step.png`（混合组占比随更新步）；重画：`pip install -e ".[plot]" && python scripts/make_curves.py`。
+- 归因诊断：`python scripts/diag_seed17.py`（先验校准、选题轨迹、评估配对比较）。
+- 一句话结论：T=90 分钟 × LoRA r=8 × lr=1e-6 × 119 道训练题下，六臂验证集均 21/42 = 50.0%（持平 E0，60% 阈值未达标）；
+  归因为训练量不足（文本变化 2–5/42 题、先验校准不随训练改善）+ A 选题杠杆小（52.9% 的题分数为 0）；
+  lr 1e-5 / 5e-5 两次 45 分钟试点只增加输出波动（变化题数 9→25/42），通过率在 21–23/42 波动。
+
 ## 目录结构
 
 ```text
@@ -174,6 +188,8 @@ grpo_budget/
 ├── README.md
 ├── pyproject.toml          包与命令入口、依赖分组
 ├── configs/                预实验 / 训练 / 评测 / 数据四套 TOML 配置（未知字段报错）
+├── docs/figs/              阶段 4 三张曲线（scripts/make_curves.py 生成）
+├── scripts/                make_curves.py（三张曲线）、diag_seed17.py（离线归因诊断）
 ├── src/budget/
 │   ├── __main__.py         命令分发（python -m budget）
 │   ├── config.py           TOML 配置加载与严格校验
@@ -190,6 +206,8 @@ grpo_budget/
 │   └── report.py           同卡时汇总：时间点成绩、达标用时、资源总账（阶段 3）
 ├── data/                   数据产物：manifest.json、prompts/、tests/、exclusions.csv、review.jsonl、raw/
 ├── tests/                  确定性样例与离线测试
+├── REPORT.md               阶段 4 最终报告
+├── PROJECT_STATUS.md       阶段 4 交接状态
 └── runs/                   运行记录：模拟在 runs/sim/<run-id>/，真实运行以后在 runs/real/
 ```
 
@@ -202,7 +220,7 @@ grpo_budget/
 - [x] 阶段 1：接入 Qwen3.5-2B 与隔离判题，10 题预实验，扩到 100 题
 - [x] 阶段 2：固定 GRPO 训练器与 20 步试训（smoke17：20/20 步、320 份、1 次无信号跳过、恢复核对通过）
 - [x] 阶段 3：E0–E6 对照实验（seed 17 六臂 × 90 分钟完成：各时间点验证通过率均 50.0% 持平 E0；种子 29/43 待跑）
-- [ ] 阶段 4：报告与交付
+- [x] 阶段 4：报告与交付（REPORT.md、PROJECT_STATUS.md、三张曲线、离线诊断脚本；种子 29/43 与测试集未做）
 
 ## 约定
 

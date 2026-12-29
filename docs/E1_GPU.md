@@ -1,0 +1,95 @@
+# 第二阶段　E1 租卡运行手册
+
+## 先选环境
+
+先做 E1，seed 17，学习率 1e-6，固定 20 次实际更新。建议优先看已有模型数据盘、可用的 SSH 连接和每小时价格。3090、4090 或 32 GB vGPU 都是候选，按实际可用显存、CUDA 和 BF16 自检决定是否继续。无需为了本轮实验单独升级到 32 GB。用独立 Linux 环境，建议 Python 3.11 或 3.12，预装 CUDA 版 PyTorch，预留模型和恢复点的磁盘空间。
+
+**先把实例上的自动关机时间设好。** 训练计时不覆盖安装、下载、自检、两条命令之间的等待及关机时间。训练和评测使用各自的累计分钟数，达到上限时停止派发下一份生成，当前调用和保存仍可能耗时。项目脚本不会创建、续租或关闭实例。
+
+上一轮 E1 的前 20 次更新约 23 分钟，使用旧判题和旧解码，未含本轮的 270 份独立评测。开机后先跑一小步，再根据这台机器的实际耗时决定是否继续。以 20 次更新、60 块上限计，正常训练预计 320 至 480 份回答，另有观测 270 份。训练中没有信号的采样步仍计费。
+
+## 1. 把第二阶段代码放到实例
+
+GitHub 上的第一阶段提交是 `2742e3c`。本轮运行包另含第二阶段改动和训练、验证数据，未打包最终测试集、日志、模型及凭据。将 `grpo_e1_v3.tar.gz` 上传到实例的数据盘。以下示例可以在无 GPU 的准备环境执行，正式自检需开 GPU。
+
+```bash
+cd /root/autodl-tmp
+# 使用新目录，若已存在同名目录请先核对，避免混用代码和旧运行。
+test ! -e grpo_budget_v3 && tar -xzf grpo_e1_v3.tar.gz
+cd grpo_budget_v3
+sha256sum -c SHA256SUMS
+python -V
+python -c 'import torch; print(torch.__version__, torch.version.cuda)'
+python -m pip install -e ".[integration]"
+python -m budget probe --plan --seed 17
+```
+
+如果已复用原来的模型，先检查 `/root/autodl-tmp/models/Qwen3.5-2B`。没有权重时才执行下面的下载命令。使用项目配置固定的 ModelScope 版本，不填写账号或口令。目录中已有其他来源的权重时请另选空目录，并向后面的命令传入相同的 `--model-dir`。
+
+```bash
+python -m pip install modelscope
+python - <<'PY'
+from pathlib import Path
+import tomllib
+from modelscope import snapshot_download
+cfg = tomllib.loads(Path("configs/train.toml").read_text(encoding="utf-8"))
+dest = Path("/root/autodl-tmp/models/Qwen3.5-2B")
+if dest.exists() and any(dest.iterdir()):
+    raise SystemExit("目录非空，请先核对已有模型")
+snapshot_download(cfg["model_id"], revision=cfg["model_revision"], local_dir=str(dest))
+PY
+```
+
+自检核对架构、分片、分词器和聊天模板。模型提交版本要结合实际下载记录确认。项目不在训练时自动切换远程权重。
+
+## 2. 选定判题位置后保持一致
+
+**实例没有 Docker 时，在 Windows 电脑上运行。** 电脑需保持开机、联网，Docker Desktop 使用 Linux 容器，已有 `python:3.11-slim`。下列命令在本机项目根目录的 PowerShell 中执行。先用已有 SSH 配置确认能登录，替换主机、端口和解释器路径。优先使用 SSH 别名或密钥，避免在命令里写口令。
+
+```powershell
+$gpu = @('--ssh','root@主机名','--port','端口号','--remote-python','/root/miniconda3/bin/python')
+.\.venv\Scripts\python.exe scripts/e1.py check @gpu
+```
+
+SSH 使用标准输入输出传输候选代码和用例指纹。电脑只接受本地训练、验证和自检库内的用例，断言从本地读取。代码在断网、只读、降权的一次性容器中执行。无端口转发，云端不接触 Docker 套接字。SSH 断开时中止当前步，重新连接后用相同参数续跑。
+
+**实例自身支持 Docker 时，可以直接在实例运行。** 在实例的项目目录执行 `python scripts/e1.py check`。隔离自检要求 Docker 引擎和本地 `python:3.11-slim` 镜像。以下命令将 `.\.venv\Scripts\python.exe` 改成 `python`，去掉 `@gpu`，分钟数用实际授权的数字。不要在同一次运行中切换判题后端。
+
+## 3. 一步试跑，核对后继续
+
+下面使用两个预算变量，分别为本轮训练总分钟数和额外评测分钟数。根据租用时长填入，留出回收结果和关机余量。保留同一运行编号，试跑消耗计入训练总时长。
+
+```powershell
+$trainMin = Read-Host '训练累计分钟数'
+$evalMin = Read-Host '独立评测累计分钟数'
+.\.venv\Scripts\python.exe scripts/e1.py smoke --minutes $trainMin @gpu
+```
+
+- 检查 `runs/real/v3-e1-s17/config.json`、`steps.jsonl` 和 `manifest.json`。首步应有 16 份回答和 4 组。无混合组时更新次数为 0，首个有效更新才有梯度和概率比记录。
+- 首次有效更新前若概率比偏差超出裁剪范围、梯度异常、权重不变或出现判题故障，先排查再继续。若显存不足，保存日志，暂停当前实验。
+- 按自检时选定的路径逐条执行。判题机器、模型、学习率、环境和原时间上限都应保持不变。训练停止原因是 `max_blocks` 或 `time_budget` 时只能评已有观测点，不能把未完成的实验写成 20 次更新。
+
+```powershell
+.\.venv\Scripts\python.exe scripts/e1.py train --resume --minutes $trainMin @gpu
+.\.venv\Scripts\python.exe scripts/e1.py probe --minutes $evalMin @gpu
+```
+
+评测中断时原样重发 `probe`，已完成的单份判题会复用。首次试跑若在创建 `recovery.pt` 前失败，先检查目录，使用新 `--run-id` 重试。
+
+### 诊断运行的两项可选设置
+
+- **明确获准延长训练时长后**，使用 `train --resume --minutes 41 --extended-total-minutes 75` 可将原 41 分钟的累计时限提高至 75 分钟。数字仅作示例。若已经用掉 41 分钟，只能再花 34 分钟。原始配置、实际花掉的时间、失败生成和块数都保留。`cost.json`、`manifest.json` 的 `budget_extensions` 记录前后时限、当时的用时和训练进度。再次续跑要显式传入已获准的累计时限。此选项仅适用于 E1 的 20 次更新诊断，不用于固定时长的多臂对比。
+- **评测时重叠生成和判题**。给 `probe` 增加 `--overlap-judge`，在单个后台线程隔离判题时，GPU 可预生成下一份回答。每份仍独立运行，当前检查点的所有判题结束后才汇总。如果判题服务中断，未完成的回答计入耗时和生成量，重试时只复用已落盘的有效判定。评测重启需沿用相同选项和预算。耗时按实际墙钟时间统计，不能再加一遍判题用时。
+
+## 4. 核对结果并回收
+
+- 观测集是用独立随机流预先回放 E1 选题顺序，取最早出现的 12 道不同训练题。每题每次固定 4 个相同随机种子，另对验证集 42 题各做一次贪心解码。独立评测不参与训练、选题或历史更新。
+- 只使用第 0、10、20 次真实更新的权重。每次先重载并校验 LoRA 指纹。查看 `probe/summary.json` 的 `delta_l2`、`zero_gradients`、训练题通过数与实际访问次数、验证题通过数、相对初始时改善或退步的题号，以及训练和评测各自的耗时。逐份评测记录位于 `probe/update-*/`。
+- 在实例项目目录执行下面的归档命令，取回整个目录。若改过编号，请替换路径。确认本地文件完整后再释放实例。
+
+```bash
+tar -czf ../v3-e1-s17-results.tar.gz runs/real/v3-e1-s17
+sha256sum ../v3-e1-s17-results.tar.gz
+```
+
+20 次更新只用来定位问题。权重变化但训练题没有改善时，优先做小题集重复训练诊断。仅训练题改善时，检查泛化和逐题变化。最终测试集继续保留。

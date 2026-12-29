@@ -7,6 +7,7 @@
 - pilot    (S1-2 已实现) 10 题预实验：dry-run 检查 / 真实生成落盘（--execute 需 GPU）
 - judge    (S1-3 已实现) 批量判题（mock / isolated 容器）与 last_nonnegative 自检
 - train    (阶段 2/3 已实现) 单卡 GRPO 训练（E1–E6 多臂；--time-budget-minutes 同卡时）
+- probe    E1 独立观测固定训练题与验证集的变化
 - eval     (阶段 3 已实现) 基座/检查点评测：贪心、同模板、每题一次（validation / test）
 - report   (阶段 3 已实现) 同卡时汇总：时间点成绩、达标用时、资源总账（读 runs/real 与 runs/eval）
 
@@ -23,6 +24,7 @@ from budget.data import cmd_prepare
 from budget.eval import cmd_diagnose, cmd_eval
 from budget.judge import cmd_judge
 from budget.pilot import cmd_pilot
+from budget.probe import cmd_probe
 from budget.report import cmd_report
 from budget.simulate import cmd_simulate
 from budget.trainer import cmd_train
@@ -85,6 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, default=17, help="训练种子（默认 17）")
     p.add_argument("--updates", type=int, default=20, help="目标优化器更新次数，不含无信号跳过（默认 20）")
     p.add_argument("--learning-rate", type=float, help="覆盖 train.toml 学习率，写入生效配置")
+    p.add_argument("--learnability", action="store_true", help="E1 专用，固定观测题并保存 0、10、20 次有效更新的适配器")
     p.add_argument("--run-id", required=True, help="运行编号")
     p.add_argument("--model-dir", default=None, help="Qwen3.5-2B 权重目录（必填）")
     p.add_argument("--out-root", default=None, help="运行根目录（默认仓库 runs/real）")
@@ -94,6 +97,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--time-budget-minutes", type=float, default=None,
                    help="累计训练分钟数（含加载、恢复、首轮历史、保存）。到时不派发新批次")
     p.set_defaults(handler=cmd_train)
+
+    p = sub.add_parser("probe", help="E1 可学习性诊断，独立比较固定训练题和验证集")
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--plan", action="store_true", help="仅打印预设题号和工作量，不加载模型")
+    source.add_argument("--run-dir", help="启用 --learnability 的训练目录，评测结果单独写入其 probe 子目录")
+    p.add_argument("--seed", type=int, help="只用于 --plan，默认 17。评测从训练配置读取")
+    p.add_argument("--time-budget-minutes", type=float, help="独立的累计评测分钟数上限")
+    p.set_defaults(handler=cmd_probe)
 
     # ---- eval（阶段 3 已实现）：文档 11 节 ----
     p = sub.add_parser("eval", help="基座/检查点评测：贪心、同模板、每题一次（需 GPU）")

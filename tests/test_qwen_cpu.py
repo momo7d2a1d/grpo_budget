@@ -7,7 +7,8 @@ from budget import config, trainer as tr
 from budget.judge import JudgeResult
 
 
-def test_tiny_qwen_lora_round_trip(tmp_path, monkeypatch):
+@pytest.fixture
+def tiny_qwen(tmp_path, monkeypatch):
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     monkeypatch.setenv("USE_HUB_KERNELS", "0")
     torch = pytest.importorskip("torch")
@@ -55,24 +56,64 @@ def test_tiny_qwen_lora_round_trip(tmp_path, monkeypatch):
 
         cfg = config.load_config(tr.CONFIGS_DIR / "train.toml")
         cfg.update(bf16=False, lora_r=2, max_new_tokens=4, learning_rate=0.001)
-        def run(label, **kw):
-            return tr.run_training(arm="E1", seed=17, updates=2, run_id=label, out_dir=tmp_path / label,
-                                   model_dir=model_dir, cfg=cfg, judge=Judge(), **kw)["manifest"]
-
-        full = run("full")
-        first = run("split", stop_after=1)
-        resumed = run("split", resume_from=tmp_path / "split")
-        assert full["lora"]["matched_modules"] == 9
-        assert full["optimizer_updates"] == 2
-        assert full["initial_adapter_sha256"] == first["initial_adapter_sha256"]
-        assert full["final_adapter_sha256"] != full["initial_adapter_sha256"]
-        assert full["final_adapter_sha256"] == resumed["final_adapter_sha256"]
-        rows = [json.loads(s) for s in (tmp_path / "full" / "steps.jsonl").read_text().splitlines()]
-        assert max(r["ratio_dev_max"] for r in rows if not r["skipped_no_signal"]) < 1e-4
-        # 外部评测走 PEFT 的 adapter 目录，核对与原子续跑点的张量一致。
-        from peft import PeftModel
-        saved = tmp_path / "full" / "checkpoints" / f"step-{full['sampling_steps']}" / "adapter"
-        reloaded = PeftModel.from_pretrained(base, saved, is_trainable=True)
-        assert tr.adapter_digest(reloaded) == full["final_adapter_sha256"]
+        yield model_dir, base, cfg, Judge()
     finally:
         torch.set_num_threads(previous)
+
+
+def test_tiny_qwen_lora_round_trip(tmp_path, tiny_qwen):
+    model_dir, base, cfg, judge = tiny_qwen
+
+    def run(label, **kw):
+        return tr.run_training(arm="E1", seed=17, updates=2, run_id=label, out_dir=tmp_path / label,
+                               model_dir=model_dir, cfg=cfg, judge=judge, **kw)["manifest"]
+
+    full = run("full")
+    first = run("split", stop_after=1)
+    resumed = run("split", resume_from=tmp_path / "split")
+    assert full["lora"]["matched_modules"] == 9
+    assert full["optimizer_updates"] == 2
+    assert full["initial_adapter_sha256"] == first["initial_adapter_sha256"]
+    assert full["final_adapter_sha256"] != full["initial_adapter_sha256"]
+    assert full["final_adapter_sha256"] == resumed["final_adapter_sha256"]
+    rows = [json.loads(s) for s in (tmp_path / "full" / "steps.jsonl").read_text().splitlines()]
+    assert max(r["ratio_dev_max"] for r in rows if not r["skipped_no_signal"]) < 1e-4
+    # 外部评测走 PEFT 的 adapter 目录，核对与原子续跑点的张量一致。
+    from peft import PeftModel
+    saved = tmp_path / "full" / "checkpoints" / f"step-{full['sampling_steps']}" / "adapter"
+    reloaded = PeftModel.from_pretrained(base, saved, is_trainable=True)
+    assert tr.adapter_digest(reloaded) == full["final_adapter_sha256"]
+
+
+def test_tiny_qwen_twenty_updates_and_probes(tmp_path, tiny_qwen):
+    """奖励只检测是否生成 EOS。这里的计数不能作为 MBPP 得分。"""
+    from budget.probe import run_probe
+
+    model_dir, _, cfg, judge = tiny_qwen
+    root = tmp_path / "tiny-e1"
+    tr.run_training(arm="E1", seed=17, updates=20, run_id=root.name, out_dir=root,
+                    model_dir=model_dir, cfg=cfg, judge=judge, learnability=True)
+    snapshot = {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
+    result = run_probe(root, judge=judge)
+    assert result["judge"] == "injected-test-only" and result["stop_reason"] is None
+    assert result["generated"] == 270
+    before, middle, after = result["points"]
+    assert [p["updates"] for p in result["points"]] == [0, 10, 20]
+    assert before["delta_l2"] == 0 < middle["delta_l2"]
+    assert after["delta_l2"] > 0 and after["zero_gradients"] == 0
+    assert all(p["train"]["n"] == 48 and p["validation"]["n"] == 42 for p in result["points"])
+    assert all(n > 0 for n in middle["train"]["training_visits"].values())
+    assert run_probe(root, judge=judge) == result
+    assert snapshot == {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
+    # 对照同一组磁盘权重和固定种子。逐份比较 270 条，不只比较总分。
+    import shutil
+    second = tmp_path / "concurrent"
+    shutil.copytree(root, second, ignore=shutil.ignore_patterns("probe"))
+    concurrent = run_probe(second, judge=judge, overlap_judge=True)
+    assert concurrent["points"] == result["points"]
+    assert concurrent["generated_tokens"] == result["generated_tokens"]
+    for item in (root / "probe").glob("update-*/*.json"):
+        a = json.loads(item.read_text(encoding="utf-8"))
+        b = json.loads((second / item.relative_to(root)).read_text(encoding="utf-8"))
+        for key in ("sample_seed", "task_id", "slot", "text", "completion_tokens", "status", "reward"):
+            assert a[key] == b[key]

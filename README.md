@@ -7,7 +7,7 @@ GRPO 自适应采样与训练效率优化。用 Qwen3.5-2B 在 MBPP 函数生成
 
 研究对象是两种采样策略：**A 选题**（按历史通过率优先练接近 50% 的题）与 **B 追加**（首题首批全错且上次有成功时，补原题四份）。实现依据为《项目二 GRPO 自适应采样 V2.0》计划文档 03–13 节。
 
-**当前进度**　V3.0 第一阶段已完成本地工程验证。新协议还没有运行 2B GPU 训练。下文 seed 17 成绩均为历史实验。
+**当前进度**　V3.0 第一阶段（`2742e3c`）与第二阶段 E1 2B 上机（`v3-e1-s17-1229`：20 次有效更新，LoRA Δ 0→0.0056→0.0084，固定训练题 8→7→7，验证 21/42 三点不变）已完成；下一步按计划 3.0 分支表做诊断。下文 seed 17 成绩均为旧协议历史实验。[第二阶段租卡与启动手册](docs/E1_GPU.md)
 
 ## 环境
 
@@ -43,6 +43,8 @@ python -m pip install -e ".[dev]"
 | `python -m budget pilot --tasks 10 --dry-run` / `--execute --run-id pilot10` | 10 题预实验（`--execute` 需 GPU 与 `--model-dir`） | 可用 |
 | `python -m budget judge --run-id pilot10 --backend isolated` | 批量判题（本机 Docker 一次性容器；`--self-test` 跑 last_nonnegative 自检） | 可用 |
 | `python -m budget train --arm E1 --seed 17 --updates 20 --run-id v3-smoke17 --model-dir <M>` | 单卡 GRPO 训练（E1–E6 多臂；需 GPU 与 `--model-dir`） | 可用 |
+| `python -m budget probe --plan --seed 17` | 查看 E1 的固定观测题与独立评测工作量，无需 GPU | 可用 |
+| `python -m budget probe --run-dir runs/real/v3-e1-s17` | 对使用 `train --learnability` 的本机隔离判题运行进行独立评测 | 可用 |
 | `python -m budget eval --split validation --model-dir <M> [--run-id <id> --step N]` | 基座/检查点评测（贪心、同模板、每题一次） | 可用 |
 | `python -m budget report --run-ids e1-s17,... --time-budget-minutes 90` | 同卡时汇总：验证时间点成绩、达标用时、资源总账 | 可用 |
 | `python scripts/make_curves.py` | 阶段 4：三张曲线（需 `pip install -e ".[plot]"`；读 runs/ 与 runs/eval/） | 可用 |
@@ -146,6 +148,12 @@ python -m budget train --arm E1 --seed 17 --updates 20 --run-id v3-smoke17 \
 `--updates` 以实际优化器更新次数为准，`--stop-after` 按完整采样步暂停。恢复时沿用相同运行编号、模型、依赖、配置和预算，仅移除暂停参数并添加 `--resume`。只能从最新已提交位置续跑，避免重复应用旧更新。中断后程序会截掉未提交的日志尾部，已经生成的回答仍计入成本。单个目录同时只运行一个训练进程。
 
 `--time-budget-minutes` 按多次进程实际累计运行时间控制，包含初始化、恢复、冷启动、生成、判题、更新及检查点写入，排除停机间隔。每份生成前检查剩余时间。已经派发的工作和收尾保存可能略超时，未完成的批次不更新参数。独立 `eval` 的耗时另计，训练时限不能替代云平台费用上限。突然断电或强制终止时，尚未写入最后一条开销记录的部分无法精确追溯。
+
+### V3.0 第二阶段的 E1 观测
+
+按[运行手册](docs/E1_GPU.md)用 `scripts/e1.py` 的 `check`、`smoke`、`train --resume`、`probe` 依次自检、试跑、继续训练、独立评测。工作机没有 Docker 时，手册提供从电脑发起 SSH 连接并在本机 Docker 判题的方式。训练和评测的时间上限分别用 `--minutes` 传入。
+
+只为显式开启 `--learnability` 的 E1 保存 0、10、20 次实际更新对应的额外检查点。每次比较 12 道训练题各 4 份独立采样，以及 42 道验证题各 1 份贪心回答。每份评测均单独保存到运行目录下的 `probe/`，汇总见 `probe/summary.json`。最终测试集不参与。
 
 ### E1–E6 多臂与时间点评测
 

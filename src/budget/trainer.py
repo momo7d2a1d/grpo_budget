@@ -689,9 +689,15 @@ def _archive(store, state, model, rngs, pool, arm_cfg):
     root = store.root / "checkpoints"
     root.mkdir(exist_ok=True)
     target = root / f"step-{state.step}"
+    index = store.root / "checkpoint_times.json"
+    times = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
     if target.exists():
         if load_state_file(target)[0] != state:
             raise RuntimeError("已存在同名但状态不同的评测检查点")
+        if str(state.step) not in times:
+            # 目录已发布、时间索引尚未落盘时进程中断，恢复后按较晚时间记账。
+            times[str(state.step)] = store.elapsed()
+            atomic_json(index, times)
         return
     with store.measure("save_s"):
         tmp = Path(mkdtemp(prefix=".pending-", dir=root))
@@ -704,14 +710,32 @@ def _archive(store, state, model, rngs, pool, arm_cfg):
         })
         tmp.rename(target)
     store.flush_cost()
-    index = store.root / "checkpoint_times.json"
-    times = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
     times[str(state.step)] = store.elapsed()
     atomic_json(index, times)
 
 
 class _BudgetExpired(Exception):
     """在派发下一批前触及时间上限。"""
+
+
+def judge_backend(judge):
+    if judge is None or isinstance(judge, IsolatedJudge):
+        return "isolated"
+    return getattr(judge, "backend", "injected-test-only")
+
+
+def grade_completion(sample, judge, test):
+    """训练与固定观测使用同一套解析、截断和基础设施错误处理。"""
+    code, sample["parse_mode"] = parse_candidate_code(sample["text"])
+    if sample["truncated"]:
+        sample.update(status="truncated", reward=0., error_code="truncated", judge_elapsed_ms=0.)
+        return
+    res = judge.judge(code, test["test_imports"], test["test_list"])
+    if res.status == "infra_error" or res.reward not in (0, 1):
+        raise RuntimeError(f"判题 infra_error，题 {sample['task_id']}，步 {sample['step']}，"
+                           f"种子 {sample['sample_seed']}，{res.error_code}")
+    sample.update(status=res.status, reward=float(res.reward),
+                  error_code=res.error_code, judge_elapsed_ms=res.elapsed_ms)
 
 
 class _Sampler:
@@ -746,17 +770,8 @@ class _Sampler:
             sample.update(stage="history" if history else "train", step=step, block=block,
                           task_id=tid, slot=slot, sample_seed=seed, policy_version=state.optimizer_updates,
                           strategy_version=STRATEGY_VERSIONS[state.arm])
-            code, sample["parse_mode"] = parse_candidate_code(sample["text"])
-            if sample["truncated"]:
-                sample.update(status="truncated", reward=0., error_code="truncated", judge_elapsed_ms=0.)
-            else:
-                test = self.tests[tid]
-                with self.store.measure(prefix + "judge_s"):
-                    res = self.judge.judge(code, test["test_imports"], test["test_list"])
-                if res.status == "infra_error" or res.reward not in (0, 1):
-                    raise RuntimeError(f"判题 infra_error，题 {tid}，步 {step}，种子 {seed}，{res.error_code}")
-                sample.update(status=res.status, reward=float(res.reward),
-                              error_code=res.error_code, judge_elapsed_ms=res.elapsed_ms)
+            with self.store.measure(prefix + "judge_s"):
+                grade_completion(sample, self.judge, self.tests[tid])
             batch.append(sample)
         return batch, int(sum(s["reward"] for s in batch))
 
@@ -811,6 +826,8 @@ def run_training(
     stop_after: int | None = None,
     max_blocks: int | None = None,
     time_budget_minutes: float | None = None,
+    learnability: bool = False,
+    extended_total_minutes: float | None = None,
     judge: Any | None = None,
 ) -> dict[str, Any]:
     """运行 E1–E6。updates 只计 optimizer.step，stop_after 使用采样步编号。"""
@@ -818,6 +835,8 @@ def run_training(
     start = time.perf_counter()
     if arm not in ARM_CONFIGS:
         raise ValueError(f"未知 arm={arm!r}")
+    if learnability and (arm != "E1" or updates != 20):
+        raise ValueError("--learnability 仅用于 E1 的 20 次更新诊断")
     arm_cfg = ARM_CONFIGS[arm]
     cap = int(max_blocks if max_blocks is not None else cfg["max_blocks"])
     interval = int(cfg["checkpoint_every"])
@@ -825,6 +844,13 @@ def run_training(
         raise ValueError("更新次数、预算块数、检查点间隔和暂停步号必须为正数")
     if time_budget_minutes is not None and not (0 < time_budget_minutes < math.inf):
         raise ValueError("time_budget_minutes 必须为有限正数")
+    # 单独记录获准延长的诊断运行。原协议、已用时间、块数上限和更新目标不能重设。
+    effective_minutes = time_budget_minutes
+    if extended_total_minutes is not None:
+        if (not learnability or resume_from is None or time_budget_minutes is None
+                or not time_budget_minutes < extended_total_minutes < math.inf):
+            raise ValueError("延长总时限仅适用于已有时间预算的 E1 诊断续跑，须大于原累计分钟数")
+        effective_minutes = extended_total_minutes
     if (cfg["blocks_per_update"], cfg["samples_per_block"], cfg["micro_batch_size"]) != (2, 8, 1):
         raise ValueError("当前协议要求每步 2 块、每块 8 份、每次反传 1 份")
     if cfg["lora_dropout"] != 0 or cfg["kl_coef"] != 0 or not 0 < cfg["learning_rate"] < math.inf:
@@ -838,7 +864,11 @@ def run_training(
         if not (out_dir / "recovery.pt").is_file() or not (out_dir / "cost.json").is_file():
             raise ValueError("缺少新协议恢复点或资源账本，无法续跑")
         spent = json.loads((out_dir / "cost.json").read_text(encoding="utf-8"))
-        if time_budget_minutes is not None and spent["elapsed_s"] >= time_budget_minutes * 60:
+        if spent.get("budget_extensions"):
+            previous_limit = spent["budget_extensions"][-1]["to_minutes"]
+            if extended_total_minutes is None or extended_total_minutes < previous_limit:
+                raise ValueError("请显式指定上次获准的累计时限或更高的已授权总时限")
+        if effective_minutes is not None and spent["elapsed_s"] >= effective_minutes * 60:
             raise ValueError("累计时间预算已经耗尽，不再加载模型")
     if judge is None:
         require_isolation()
@@ -849,6 +879,9 @@ def run_training(
     pool = sorted(tasks)
     if len(pool) < 4 or not set(pool) <= tests.keys():
         raise DataError("题池不足 4 题或缺少训练题判题记录")
+    if learnability:
+        from budget.probe import make_plan
+        plan = make_plan(seed, pool)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = "bfloat16" if cfg["bf16"] else "float32"
     seed_initialization(seed)
@@ -872,15 +905,26 @@ def run_training(
                     model_dir=str(Path(model_dir).resolve()), tests_version=tests_version,
                     data_sha256=signature([tasks, {t: tests[t] for t in pool}]),
                     chat_template_sha256=signature(getattr(tokenizer, "chat_template", None)))
+    if learnability:
+        protocol["probe"] = plan
+        protocol["judge"] = judge_backend(judge)
     store = RunStore(out_dir, resume_from, protocol, start)
     cost = store.cost
     cost["load_s"] += load_s
     rngs = arm_streams(seed, arm)
     sampler = _Sampler(store, model, tokenizer, device, settings, judge, tasks, tests,
-                       cfg["enable_thinking"], time_budget_minutes)
+                       cfg["enable_thinking"], effective_minutes)
     if resume_from is not None:
         with store.measure("restore_s"):
             state = TrainState.from_dict(store.restore(model, optimizer, rngs))
+        if extended_total_minutes is not None:
+            extensions = cost.setdefault("budget_extensions", [])
+            old_limit = extensions[-1]["to_minutes"] if extensions else time_budget_minutes
+            if old_limit != effective_minutes:
+                extensions.append(dict(session=cost["sessions"], from_minutes=old_limit,
+                                       to_minutes=effective_minutes, elapsed_s=store.previous,
+                                       step=state.step, optimizer_updates=state.optimizer_updates))
+            print(f"[train] 原累计时限 {time_budget_minutes:g} 分钟，本次获准累计 {effective_minutes:g} 分钟")
         print(f"[train] 恢复采样步 {state.step}，已更新 {state.optimizer_updates} 次，前次已用 {store.previous:.1f}s")
     else:
         state = TrainState(arm=arm, seed=seed, updates_total=updates)
@@ -891,6 +935,9 @@ def run_training(
     reason = None
     session_step = state.step
     try:
+        if learnability and state.optimizer_updates in plan["updates"]:
+            # 同时覆盖刚提交恢复点、但还未来得及发布观测检查点的中断。
+            _archive(store, state, model, rngs, pool, arm_cfg)
         if arm_cfg["history"] and not state.history_done:
             # 按已提交题号恢复首轮进度，不用未完成的四份回答参与选题。
             for tid in pool:
@@ -953,7 +1000,9 @@ def run_training(
             store.append("samples.jsonl", _public_samples(samples))
             store.append("steps.jsonl", [row])
             store.commit(state, model, optimizer, rngs)
-            if state.step % interval == 0:
+            milestone = (learnability and not info["skipped_no_signal"]
+                         and state.optimizer_updates in plan["updates"])
+            if state.step % interval == 0 or milestone:
                 _archive(store, state, model, rngs, pool, arm_cfg)
             print(f"[train] 采样步 {state.step} | 更新 {state.optimizer_updates}/{updates} | "
                   f"通过 {row['passes']}/16 | 混合组 {row['mixed_groups']}/{row['groups']} | "
@@ -986,7 +1035,7 @@ def run_training(
     manifest = dict(summary, format="grpo_budget.run.manifest/2", kind="real", run_type="train",
                     run_id=run_id, arm=arm, seed=seed, strategy_version=STRATEGY_VERSIONS[arm],
                     initial_adapter_sha256=digest, final_adapter_sha256=adapter_digest(model),
-                    environment=protocol["environment"], generation=settings, time_budget_minutes=time_budget_minutes,
+                    environment=protocol["environment"], generation=settings, time_budget_minutes=effective_minutes,
                     resumed_from=str(resume_from) if resume_from else None, resumed_at_step=session_step,
                     sessions=cost["sessions"], lora=lora, history=hist, timings=timing,
                     data=dict(pool_size=len(pool), tests_version=tests_version, sha256=protocol["data_sha256"]),
@@ -996,6 +1045,9 @@ def run_training(
                                 history_samples=state.history_samples, generated=cost["generated"],
                                 generated_tokens=cost["tokens"], uncommitted_samples=cost["generated"]-committed,
                                 balanced=state.samples_total == state.step*16 and cost["generated"] >= committed))
+    if cost.get("budget_extensions"):
+        manifest.update(original_time_budget_minutes=time_budget_minutes,
+                        budget_extensions=cost["budget_extensions"])
     atomic_json(out_dir / "manifest.json", manifest)
     atomic_json(out_dir / "train_summary.json", summary)
     return {"state": state, "manifest": manifest, "summary": summary}
@@ -1035,6 +1087,7 @@ def cmd_train(args: argparse.Namespace) -> int:
             stop_after=args.stop_after,
             max_blocks=args.max_blocks,
             time_budget_minutes=args.time_budget_minutes,
+            learnability=getattr(args, "learnability", False),
         )
     except (config.ConfigError, DataError, ValueError, ImportError, RuntimeError, OSError) as exc:
         print(f"[train] 失败：{exc}", file=sys.stderr)

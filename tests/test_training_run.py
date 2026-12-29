@@ -270,3 +270,172 @@ def test_no_dispatch_after_time_cap_during_history(run, tmp_path, monkeypatch):
     assert after["history"]["samples"] == 4 and not after["history"]["complete"]
     assert after["stop_reason"] == "time_budget" and after["sampling_steps"] == 0
     assert not read_rows(tmp_path / "trial", "steps")
+
+
+@pytest.fixture
+def e1_probe(run, tmp_path, monkeypatch):
+    from budget import probe
+    tasks = {t: {"prompt": str(t), "signature": "def f():"} for t in range(20)}
+    tests = {t: {"test_imports": [], "test_list": ["assert True"]} for t in tasks}
+    monkeypatch.setattr(tr, "_load_task_inputs", lambda: tasks)
+    monkeypatch.setattr(tr, "load_tests_index", lambda: (tests, "tiny"))
+
+    def load_policy(cfg, directory, mark):
+        model = TinyPolicy()
+        model.load_state_dict(torch.load(directory / "weights.pt", weights_only=True))
+        assert run_store.adapter_digest(model) == mark["adapter_sha256"]
+        return model, Tokenizer(), "cpu", {"w": model.transition.detach()}
+
+    def decode(model, tokenizer, device, cfg, prompt, job):
+        return dict(text="def f(): pass", completion_tokens=1, truncated=False, elapsed_ms=1.)
+
+    monkeypatch.setattr(probe, "_load_adapter", load_policy)
+    monkeypatch.setattr(probe, "_decode", decode)
+    root = tmp_path / "trial"
+
+    def train(**kwargs):
+        return run(learnability=True, updates=20, **kwargs)
+
+    return train, root, probe
+
+
+def test_e1_skips_and_recovers_missing_milestone(e1_probe, monkeypatch):
+    train, root, probe = e1_probe
+    original = tr._archive
+
+    def crash(store, state, *args):
+        if state.optimizer_updates == 10:
+            raise RuntimeError("interrupted")
+        return original(store, state, *args)
+
+    monkeypatch.setattr(tr, "_archive", crash)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        train(judge=PatternJudge(skip=16))
+    assert not (root / "checkpoints" / "step-11").exists()
+    monkeypatch.setattr(tr, "_archive", original)
+    result = train(resume_from=root)
+    assert result["sampling_steps"] == 21
+    report = probe.run_probe(root, judge=PatternJudge())
+    assert [p["step"] for p in report["points"]] == [0, 11, 21]
+    assert all(p["train"]["regressed"] == [] for p in report["points"])
+    assert report["generated"] == 270 and report["generated_tokens"] == 270
+    assert result["ledger"]["generated"] == 336
+    assert report["total_s"] == report["training_s"] + report["eval_s"]
+
+
+def test_probe_partial_does_not_feed_back_or_repay(e1_probe):
+    train, root, probe = e1_probe
+    train(stop_after=1)
+    with pytest.raises(RuntimeError, match="infra_error"):
+        probe.run_probe(root, judge=PatternJudge(fail=2))
+    partial = probe.run_probe(root, judge=PatternJudge())
+    assert partial["stop_reason"] == "waiting_for_updates"
+    assert partial["generated"] == 91 and len(partial["points"]) == 1
+    train(resume_from=root)
+    final = probe.run_probe(root, judge=PatternJudge())
+    assert final["generated"] == 271 and final["stop_reason"] is None
+    assert final["points"][0] == partial["points"][0]
+    samples = read_rows(root)
+    assert len(samples) == 320 and all(r["stage"] == "train" for r in samples)
+
+
+def test_probe_budget_and_isolation(e1_probe, monkeypatch):
+    train, root, probe = e1_probe
+    train(stop_after=1)
+
+    def unavailable():
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(probe, "require_isolation", unavailable)
+    with pytest.raises(ValueError, match="判题后端"):
+        probe.run_probe(root)
+    monkeypatch.setattr(tr, "judge_backend", lambda judge: "injected-test-only")
+    with pytest.raises(RuntimeError, match="offline"):
+        probe.run_probe(root)
+    assert not (root / "probe").exists()
+    now = [0.]
+    monkeypatch.setattr(probe, "time", SimpleNamespace(perf_counter=lambda: now[0]))
+
+    class Slow(PatternJudge):
+        def judge(self, *args):
+            now[0] += 1
+            return super().judge(*args)
+
+    partial = probe.run_probe(root, judge=Slow(), time_budget_minutes=2/60)
+    assert partial["generated"] == 2 and partial["points"] == []
+    assert partial["stop_reason"] == "time_budget"
+    with pytest.raises(ValueError, match="耗尽"):
+        probe.run_probe(root, judge=Slow(), time_budget_minutes=2/60)
+    with pytest.raises(ValueError, match="不能混用"):
+        probe.run_probe(root, judge=Slow())
+
+
+def test_probe_overlap_failure_not_scored_and_resumes(e1_probe):
+    train, root, probe = e1_probe
+    train(stop_after=1)
+    with pytest.raises(RuntimeError, match="infra_error"):
+        probe.run_probe(root, judge=PatternJudge(fail=3), overlap_judge=True)
+    assert len(list((root / "probe/update-0").glob("*.json"))) == 2
+    assert not (root / "probe/summary.json").exists()
+    with pytest.raises(ValueError, match="不能混用"):
+        probe.run_probe(root, judge=PatternJudge())
+    result = probe.run_probe(root, judge=PatternJudge(), overlap_judge=True)
+    assert result["points"][0]["validation"]["n"] == 42
+    assert result["generated"] in (91, 92)
+    assert len(list((root / "probe/update-0").glob("*.json"))) == 90
+
+
+def test_probe_only_for_e1_and_does_not_change_training(run, e1_probe, tmp_path):
+    train, root, probe = e1_probe
+    with pytest.raises(ValueError, match="E1"):
+        train(arm="E3")
+    with pytest.raises(ValueError, match="E1"):
+        run(learnability=True)
+    planned = train(stop_after=2)
+    normal = run("normal", updates=20, stop_after=2)
+    assert normal["final_adapter_sha256"] == planned["final_adapter_sha256"]
+    def without_time(directory):
+        return [{k: v for k, v in r.items() if k != "elapsed_ms"} for r in read_rows(directory)]
+    assert without_time(root) == without_time(tmp_path / "normal")
+    with pytest.raises(ValueError, match="learnability"):
+        probe.run_probe(tmp_path / "normal", judge=PatternJudge())
+    with pytest.raises(ValueError, match="协议"):
+        run(resume_from=root, updates=20)
+
+
+def test_e1_explicit_extension_preserves_protocol_and_cost(e1_probe, monkeypatch):
+    train, root, probe = e1_probe
+    now = [0.]
+    clock = SimpleNamespace(perf_counter=lambda: now[0])
+    monkeypatch.setattr(tr, "time", clock)
+    monkeypatch.setattr(run_store, "time", clock)
+    generate = tr._generate_one
+
+    def timed(*args):
+        now[0] += 1
+        return generate(*args)
+
+    monkeypatch.setattr(tr, "_generate_one", timed)
+    base = dict(time_budget_minutes=20/60)
+    with pytest.raises(ValueError, match="续跑"):
+        train(**base, extended_total_minutes=1)
+    first = train(**base)
+    assert first["stop_reason"] == "time_budget" and first["elapsed_s"] == 20
+    initial = (root / "config.json").read_bytes()
+    with pytest.raises(ValueError, match="耗尽"):
+        train(**base, resume_from=root)
+    with pytest.raises(ValueError, match="协议"):
+        train(time_budget_minutes=1, resume_from=root)
+    extra = dict(**base, resume_from=root, extended_total_minutes=40/60)
+    second = train(**extra, stop_after=2)
+    assert second["elapsed_s"] == 36 and second["optimizer_updates"] == 2
+    assert second["budget_extensions"][0]["elapsed_s"] == 20
+    with pytest.raises(ValueError, match="显式"):
+        train(**base, resume_from=root)
+    final = train(**extra)
+    assert final["elapsed_s"] == 40 and final["ledger"]["generated"] == 40
+    assert final["original_time_budget_minutes"] == 20/60
+    assert final["time_budget_minutes"] == 40/60 and len(final["budget_extensions"]) == 1
+    assert final["ledger"]["uncommitted_samples"] == 8
+    assert (root / "config.json").read_bytes() == initial
+    assert probe.run_probe(root, judge=PatternJudge())["training_s"] == 40

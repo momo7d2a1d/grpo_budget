@@ -25,6 +25,7 @@ def parse_args(argv=None):
     p.add_argument("action", choices=["check", "smoke", "train", "probe"])
     p.add_argument("--model-dir", default="/root/autodl-tmp/models/Qwen3.5-2B")
     p.add_argument("--run-id", default="v3-e1-s17")
+    p.add_argument("--seed", type=int, default=17, help="训练与观测随机种子（默认 17；probe 读取运行配置）")
     p.add_argument("--minutes", type=float, help="累计训练或独立评测分钟数，续跑保持原值")
     p.add_argument("--resume", action="store_true", help="续跑原训练目录")
     p.add_argument("--overlap-judge", action="store_true", help="评测期间在判题时生成下一份，仍逐份隔离判题")
@@ -51,6 +52,8 @@ def parse_args(argv=None):
         p.error("--pool-ids 仅用于 train/smoke 诊断")
     if a.learning_rate is not None and (a.action not in {"train", "smoke"} or not 0 < a.learning_rate < float("inf")):
         p.error("--learning-rate 仅用于 train/smoke 且必须为有限正数")
+    if a.seed < 0:
+        p.error("--seed 必须为非负整数")
     if not tr._RUN_ID_RE.fullmatch(a.run_id):
         p.error("无效的运行编号")
     if a.ssh and (a.stdio or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", a.ssh)):
@@ -163,7 +166,7 @@ def main(argv=None):
     cfg = config.load_config(tr.CONFIGS_DIR / "train.toml")
     if a.learning_rate is not None:
         cfg["learning_rate"] = a.learning_rate
-    result = tr.run_training(arm="E1", seed=17, updates=20, run_id=a.run_id, out_dir=root,
+    result = tr.run_training(arm="E1", seed=a.seed, updates=20, run_id=a.run_id, out_dir=root,
                              model_dir=a.model_dir, cfg=cfg, learnability=True, judge=judge,
                              stop_after=1 if a.action == "smoke" else None,
                              resume_from=root if a.resume else None, time_budget_minutes=a.minutes,

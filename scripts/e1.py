@@ -30,6 +30,7 @@ def parse_args(argv=None):
     p.add_argument("--overlap-judge", action="store_true", help="评测期间在判题时生成下一份，仍逐份隔离判题")
     p.add_argument("--extended-total-minutes", type=float,
                    help="获准延长训练时显式设置新的累计分钟数，保留 --minutes 原值和历史耗时")
+    p.add_argument("--pool-ids", help="仅诊断：逗号分隔的训练题号子集（少量题重复训练）；采样、配置与观测都只用这些题")
     p.add_argument("--ssh", help="由本机发起连接，例如 root@host 或 SSH 配置别名")
     p.add_argument("--port", type=int, help="SSH 端口，默认使用 SSH 配置")
     p.add_argument("--remote-dir", default="/root/autodl-tmp/grpo_budget_v3")
@@ -45,6 +46,8 @@ def parse_args(argv=None):
     if a.extended_total_minutes is not None:
         if a.action != "train" or not a.resume or not a.minutes < a.extended_total_minutes < float("inf"):
             p.error("扩展总时间仅用于 train --resume 且需大于原 --minutes")
+    if a.pool_ids and a.action not in {"train", "smoke"}:
+        p.error("--pool-ids 仅用于 train/smoke 诊断")
     if not tr._RUN_ID_RE.fullmatch(a.run_id):
         p.error("无效的运行编号")
     if a.ssh and (a.stdio or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", a.ssh)):
@@ -65,6 +68,8 @@ def ssh_command(a):
         remote.append("--overlap-judge")
     if a.extended_total_minutes is not None:
         remote.extend(["--extended-total-minutes", str(a.extended_total_minutes)])
+    if a.pool_ids:
+        remote.extend(["--pool-ids", a.pool_ids])
     command = ["ssh", "-T", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
     if a.port:
         command.extend(["-p", str(a.port)])
@@ -155,7 +160,8 @@ def main(argv=None):
                              model_dir=a.model_dir, cfg=cfg, learnability=True, judge=judge,
                              stop_after=1 if a.action == "smoke" else None,
                              resume_from=root if a.resume else None, time_budget_minutes=a.minutes,
-                             extended_total_minutes=a.extended_total_minutes)
+                             extended_total_minutes=a.extended_total_minutes,
+                             pool_ids=[int(x) for x in a.pool_ids.split(",") if x.strip()] if a.pool_ids else None)
     m = result["manifest"]
     print(f"[E1] {m['optimizer_updates']}/20，停止原因 {m['stop_reason']}，"
           f"峰值显存 {m['peak_vram_bytes']/2**30:.2f} GiB，累计 {m['elapsed_s']:.1f}s")

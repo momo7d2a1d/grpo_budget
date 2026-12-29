@@ -828,6 +828,7 @@ def run_training(
     time_budget_minutes: float | None = None,
     learnability: bool = False,
     extended_total_minutes: float | None = None,
+    pool_ids: Sequence[int] | None = None,
     judge: Any | None = None,
 ) -> dict[str, Any]:
     """运行 E1–E6。updates 只计 optimizer.step，stop_after 使用采样步编号。"""
@@ -877,6 +878,12 @@ def run_training(
     tasks = _load_task_inputs()
     tests, tests_version = load_tests_index()
     pool = sorted(tasks)
+    if pool_ids is not None:
+        # 少量题重复训练诊断：只在给定题号子集里采样（配置/账本/观测计划随之改变）
+        chosen = sorted({int(t) for t in pool_ids})
+        if not chosen or not set(chosen) <= set(pool):
+            raise ValueError("pool_ids 必须是训练题号的非空子集")
+        pool = chosen
     if len(pool) < 4 or not set(pool) <= tests.keys():
         raise DataError("题池不足 4 题或缺少训练题判题记录")
     if learnability:
@@ -908,6 +915,8 @@ def run_training(
     if learnability:
         protocol["probe"] = plan
         protocol["judge"] = judge_backend(judge)
+    if pool_ids is not None:
+        protocol["pool_ids"] = pool
     store = RunStore(out_dir, resume_from, protocol, start)
     cost = store.cost
     cost["load_s"] += load_s

@@ -215,9 +215,12 @@ def run_probe(run_dir, *, time_budget_minutes=None, judge=None, overlap_judge=Fa
     tasks = tr._load_task_inputs().copy()
     tests, _ = tr.load_tests_index()
     tests = tests.copy()
-    if cfg["data_sha256"] != signature([tasks, {t: tests[t] for t in tasks}]):
+    pool = sorted(cfg.get("pool_ids") or tasks)
+    if not set(pool) <= set(tasks):
+        raise ValueError("训练题池配置非法")
+    if cfg["data_sha256"] != signature([tasks, {t: tests[t] for t in pool}]):
         raise ValueError("训练数据已改变")
-    if cfg["probe"] != make_plan(cfg["seed"], tasks):
+    if cfg["probe"] != make_plan(cfg["seed"], pool):
         raise ValueError("观测计划或验证数据已改变")
     validation, valid_tests = load_split("validation")
     tasks.update({int(p["task_id"]): p for p in validation})

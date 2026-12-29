@@ -31,6 +31,7 @@ def parse_args(argv=None):
     p.add_argument("--extended-total-minutes", type=float,
                    help="获准延长训练时显式设置新的累计分钟数，保留 --minutes 原值和历史耗时")
     p.add_argument("--pool-ids", help="仅诊断：逗号分隔的训练题号子集（少量题重复训练）；采样、配置与观测都只用这些题")
+    p.add_argument("--learning-rate", type=float, help="覆盖 train.toml 的 learning_rate（单列实验，写入生效配置）")
     p.add_argument("--ssh", help="由本机发起连接，例如 root@host 或 SSH 配置别名")
     p.add_argument("--port", type=int, help="SSH 端口，默认使用 SSH 配置")
     p.add_argument("--remote-dir", default="/root/autodl-tmp/grpo_budget_v3")
@@ -48,6 +49,8 @@ def parse_args(argv=None):
             p.error("扩展总时间仅用于 train --resume 且需大于原 --minutes")
     if a.pool_ids and a.action not in {"train", "smoke"}:
         p.error("--pool-ids 仅用于 train/smoke 诊断")
+    if a.learning_rate is not None and (a.action not in {"train", "smoke"} or not 0 < a.learning_rate < float("inf")):
+        p.error("--learning-rate 仅用于 train/smoke 且必须为有限正数")
     if not tr._RUN_ID_RE.fullmatch(a.run_id):
         p.error("无效的运行编号")
     if a.ssh and (a.stdio or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", a.ssh)):
@@ -70,6 +73,8 @@ def ssh_command(a):
         remote.extend(["--extended-total-minutes", str(a.extended_total_minutes)])
     if a.pool_ids:
         remote.extend(["--pool-ids", a.pool_ids])
+    if a.learning_rate is not None:
+        remote.extend(["--learning-rate", str(a.learning_rate)])
     command = ["ssh", "-T", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
     if a.port:
         command.extend(["-p", str(a.port)])
@@ -156,6 +161,8 @@ def main(argv=None):
         print(f"[probe] {len(report['points'])}/3，停止原因 {report['stop_reason']}，详见 {root / 'probe/summary.json'}")
         return int(report["stop_reason"] is not None)
     cfg = config.load_config(tr.CONFIGS_DIR / "train.toml")
+    if a.learning_rate is not None:
+        cfg["learning_rate"] = a.learning_rate
     result = tr.run_training(arm="E1", seed=17, updates=20, run_id=a.run_id, out_dir=root,
                              model_dir=a.model_dir, cfg=cfg, learnability=True, judge=judge,
                              stop_after=1 if a.action == "smoke" else None,

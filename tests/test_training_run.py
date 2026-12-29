@@ -250,6 +250,29 @@ def test_reject_mixed_versions_or_duplicate_samples():
             tr._update(None, None, records[:-1]+[dict(records[-1], **change)], {}, "cpu", 0)
 
 
+def test_coverage_strategies_cover_and_switch(run, tmp_path):
+    for strategy, allowed in (
+        ("coverage_fixed", {"exploit_higher_score", "explore_random", "exploit_tie_random"}),
+        ("coverage_uniform", {"explore_random"}),
+    ):
+        name = f"cov-{strategy}"
+        full = run(name, selection_strategy=strategy)
+        root = tmp_path / name
+        samples = read_rows(root)
+        first = [s for s in samples if s["step"] == 1]
+        assert {s["task_id"] for s in first} == {0, 1, 2, 3}
+        assert all(s["select_reason"] == "coverage_shuffle" for s in first)
+        second = [s for s in samples if s["step"] == 2]
+        assert all(s["select_reason"] in allowed for s in second)
+        state, _ = tr.load_state_file(root / "checkpoints" / "step-2")
+        assert set(state.histories) == {"0", "1", "2", "3"}
+        half = run(f"{name}-split", selection_strategy=strategy, stop_after=1)
+        split_root = tmp_path / f"{name}-split"
+        after = run(f"{name}-split", selection_strategy=strategy, resume_from=split_root)
+        assert full["final_adapter_sha256"] == after["final_adapter_sha256"]
+        assert half["sampling_steps"] == 1 and after["optimizer_updates"] == 2
+
+
 def test_reject_truncated_sampling_config():
     with pytest.raises(ValueError, match="top_k"):
         tr.generation_settings(dict(temperature=0.8, top_p=0.95, top_k=20), 1, 1)

@@ -33,6 +33,8 @@ def parse_args(argv=None):
                    help="获准延长训练时显式设置新的累计分钟数，保留 --minutes 原值和历史耗时")
     p.add_argument("--pool-ids", help="仅诊断：逗号分隔的训练题号子集（少量题重复训练）；采样、配置与观测都只用这些题")
     p.add_argument("--learning-rate", type=float, help="覆盖 train.toml 的 learning_rate（单列实验，写入生效配置）")
+    p.add_argument("--strategy", choices=["uniform", "coverage_uniform", "coverage_fixed"], default="uniform",
+                   help="选题策略：uniform（默认）/ coverage_uniform / coverage_fixed")
     p.add_argument("--ssh", help="由本机发起连接，例如 root@host 或 SSH 配置别名")
     p.add_argument("--port", type=int, help="SSH 端口，默认使用 SSH 配置")
     p.add_argument("--remote-dir", default="/root/autodl-tmp/grpo_budget_v3")
@@ -54,6 +56,8 @@ def parse_args(argv=None):
         p.error("--learning-rate 仅用于 train/smoke 且必须为有限正数")
     if a.seed < 0:
         p.error("--seed 必须为非负整数")
+    if a.strategy != "uniform" and a.action not in {"train", "smoke"}:
+        p.error("--strategy 仅用于 train/smoke")
     if not tr._RUN_ID_RE.fullmatch(a.run_id):
         p.error("无效的运行编号")
     if a.ssh and (a.stdio or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", a.ssh)):
@@ -171,7 +175,8 @@ def main(argv=None):
                              stop_after=1 if a.action == "smoke" else None,
                              resume_from=root if a.resume else None, time_budget_minutes=a.minutes,
                              extended_total_minutes=a.extended_total_minutes,
-                             pool_ids=[int(x) for x in a.pool_ids.split(",") if x.strip()] if a.pool_ids else None)
+                             pool_ids=[int(x) for x in a.pool_ids.split(",") if x.strip()] if a.pool_ids else None,
+                             selection_strategy=a.strategy)
     m = result["manifest"]
     print(f"[E1] {m['optimizer_updates']}/20，停止原因 {m['stop_reason']}，"
           f"峰值显存 {m['peak_vram_bytes']/2**30:.2f} GiB，累计 {m['elapsed_s']:.1f}s")

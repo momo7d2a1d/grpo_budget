@@ -32,6 +32,8 @@ from budget.trainer import (
     SAMPLES_PER_VISIT,
     STRATEGY_VERSIONS,
     arm_streams,
+    coverage_order,
+    coverage_step_tasks,
     history_sample_seed,
     peek_next_block_tasks,
     run_ab_block,
@@ -93,6 +95,25 @@ def test_arm_streams_shapes_and_e1_backward_rule():
     assert a["candidate"].getstate() != a["explore"].getstate()
     # 换臂换种子：E4 与 E6 的候选流不同
     assert a["candidate"].getstate() != arm_streams(17, "E6")["candidate"].getstate()
+
+
+def test_coverage_order_and_step_tasks():
+    pool = list(range(10))
+    order = coverage_order(17, "E1", pool)
+    assert sorted(order) == pool
+    assert order == coverage_order(17, "E1", pool)
+    assert order != coverage_order(29, "E1", pool)
+    seen = set()
+    chosen, rev = coverage_step_tasks(order, seen, 17, 1)
+    assert chosen == order[:4] and not rev
+    seen.update(chosen)
+    chosen2, rev2 = coverage_step_tasks(order, seen, 17, 2)
+    assert chosen2 == order[4:8] and not rev2
+    seen.update(chosen2)
+    chosen3, rev3 = coverage_step_tasks(order, seen, 17, 3)
+    assert len(chosen3) == 4 and len(set(chosen3)) == 4
+    assert set(order[8:]) <= set(chosen3) and len(rev3) == 2
+    assert rev3 <= seen and not (set(order[8:]) & rev3)
 
 
 def test_history_sample_seed_deterministic_and_distinct():

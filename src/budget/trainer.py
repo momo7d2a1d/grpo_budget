@@ -341,6 +341,44 @@ def arm_streams(seed: int, arm: str) -> dict[str, random.Random]:
     }
 
 
+def coverage_streams(seed: int, arm: str) -> dict[str, random.Random]:
+    """首轮覆盖策略的随机流：sampler 与 E1 一致，另有候选/探索/平局流用于覆盖完成后。"""
+    return {
+        "sampler": random.Random(derive_seed(seed, "train-sampler", arm)),
+        "candidate": random.Random(derive_seed(seed, "coverage-candidate", arm)),
+        "explore": random.Random(derive_seed(seed, "coverage-explore", arm)),
+        "tie": random.Random(derive_seed(seed, "coverage-tie", arm)),
+    }
+
+
+def coverage_order(seed: int, arm: str, pool: Sequence[int]) -> list[int]:
+    """首轮覆盖用的打乱题序（同 seed/arm/题池确定，revisited 不改变顺序）。"""
+    order = sorted({int(t) for t in pool})
+    random.Random(derive_seed(seed, "coverage-order", arm)).shuffle(order)
+    return order
+
+
+def coverage_step_tasks(
+    order: Sequence[int], seen: Sequence[int] | set[int], seed: int, step: int, count: int = 4
+) -> tuple[list[int], set[int]]:
+    """返回本采样步的 count 道题（未访问题优先，不足时从已访问题均匀补齐）。
+
+    返回 (chosen, revisited)：revisited 是本步补入的已访问题集合。
+    """
+    seen_set = {int(t) for t in seen}
+    unseen = [int(t) for t in order if int(t) not in seen_set]
+    chosen = unseen[:count]
+    revisited: set[int] = set()
+    if len(chosen) < count:
+        rest = [int(t) for t in order if int(t) not in chosen]
+        rng = random.Random(derive_seed(seed, "coverage-fill", step))
+        rng.shuffle(rest)
+        fill = rest[:count - len(chosen)]
+        revisited = set(fill)
+        chosen.extend(fill)
+    return chosen, revisited
+
+
 def peek_next_block_tasks(
     arm_cfg: dict[str, Any], rngs: dict[str, random.Random], pool_ids: Sequence[int]
 ) -> list[int]:
@@ -868,11 +906,13 @@ def grade_completion(sample, judge, test):
 class _Sampler:
     """训练与历史共用一套生成、判题、实际开销记录逻辑。"""
 
-    def __init__(self, store, model, tokenizer, device, settings, judge, tasks, tests, thinking, minutes):
+    def __init__(self, store, model, tokenizer, device, settings, judge, tasks, tests, thinking, minutes,
+                 strategy="uniform"):
         self.store, self.model, self.tokenizer = store, model, tokenizer
         self.device, self.settings, self.judge = device, settings, judge
         self.tasks, self.tests = tasks, tests
         self.thinking = thinking
+        self.strategy = strategy
         self.deadline = minutes * 60 if minutes is not None else math.inf
 
     def check_time(self):
@@ -902,8 +942,57 @@ class _Sampler:
             batch.append(sample)
         return batch, int(sum(s["reward"] for s in batch))
 
+    def _collect_coverage(self, state, arm_cfg, rngs, pool):
+        """首轮覆盖策略：打乱遍历每题一次并训练，覆盖完成后按策略选题。"""
+        step = state.step + 1
+        hist = _histories_view(state)
+        samples = []
+        seen = {int(k) for k in state.histories}
+        if len(seen) < len(pool):
+            order = coverage_order(state.seed, state.arm, pool)
+            tasks, revisited = coverage_step_tasks(order, seen, state.seed, step)
+            for idx, tid in enumerate(tasks):
+                self.check_time()
+                block = idx // 2
+                if idx % 2 == 0:
+                    self.store.cost["blocks_started"] += 1
+                gid = f"u{step:03d}-b{block}-v{idx % 2}"
+                group, passes = self.visit(state, block, tid, 4)
+                reason = "coverage_revisit" if tid in revisited else "coverage_shuffle"
+                for s in group:
+                    s.update(sample_uid=f"{gid}-s{s['slot']}", group_id=gid, visit_id=gid,
+                             candidates=tasks, select_reason=reason, append_reason="disabled")
+                hist[tid] = update_first_batch(hist.get(tid), passes)
+                samples.extend(group)
+            return samples, 0, {str(t): asdict(h) for t, h in hist.items()}
+
+        if self.strategy == "coverage_uniform":
+            cfg2 = dict(arm_cfg, selection="uniform_pair", mode=MODE_CUMULATIVE, append=False, history=False)
+        else:
+            cfg2 = dict(arm_cfg, selection="A", mode=MODE_FIXED, append=False, history=False)
+        appends = 0
+        for block in range(2):
+            self.check_time()
+            self.store.cost["blocks_started"] += 1
+
+            def visit(tid, size, offset):
+                return self.visit(state, block, tid, size, offset)
+
+            result = run_ab_block(arm_cfg=cfg2, step=step, block_idx=block, hist_view=hist,
+                                  rngs=rngs, pool_ids=pool, run_visit=visit)
+            appends += int(result["append"])
+            for s in result["records"]:
+                first = s["visit_id"].endswith("-v0")
+                s.update(candidates=result["candidates"], prior=result["prior"],
+                         select_reason=result["select_reason1" if first else "select_reason2"],
+                         append_reason=result["decision_reason"] or "disabled")
+                samples.append(s)
+        return samples, appends, {str(t): asdict(h) for t, h in hist.items()}
+
     def collect(self, state, arm_cfg, rngs, pool):
         """历史更新先存在局部副本；若预算中途耗尽，不提交半个采样步。"""
+        if self.strategy != "uniform":
+            return self._collect_coverage(state, arm_cfg, rngs, pool)
         step = state.step + 1
         hist = _histories_view(state)
         samples, appends = [], 0
@@ -956,6 +1045,7 @@ def run_training(
     learnability: bool = False,
     extended_total_minutes: float | None = None,
     pool_ids: Sequence[int] | None = None,
+    selection_strategy: str = "uniform",
     judge: Any | None = None,
 ) -> dict[str, Any]:
     """运行 E1–E6。updates 只计 optimizer.step，stop_after 使用采样步编号。"""
@@ -963,6 +1053,10 @@ def run_training(
     start = time.perf_counter()
     if arm not in ARM_CONFIGS:
         raise ValueError(f"未知 arm={arm!r}")
+    if selection_strategy not in ("uniform", "coverage_uniform", "coverage_fixed"):
+        raise ValueError(f"未知 selection_strategy={selection_strategy!r}")
+    if selection_strategy != "uniform" and arm != "E1":
+        raise ValueError("首轮覆盖策略仅用于 E1")
     if learnability and (arm != "E1" or updates != 20):
         raise ValueError("--learnability 仅用于 E1 的 20 次更新诊断")
     arm_cfg = ARM_CONFIGS[arm]
@@ -1044,12 +1138,14 @@ def run_training(
         protocol["judge"] = judge_backend(judge)
     if pool_ids is not None:
         protocol["pool_ids"] = pool
+    if selection_strategy != "uniform":
+        protocol["selection_strategy"] = selection_strategy
     store = RunStore(out_dir, resume_from, protocol, start)
     cost = store.cost
     cost["load_s"] += load_s
-    rngs = arm_streams(seed, arm)
+    rngs = arm_streams(seed, arm) if selection_strategy == "uniform" else coverage_streams(seed, arm)
     sampler = _Sampler(store, model, tokenizer, device, settings, judge, tasks, tests,
-                       cfg["enable_thinking"], effective_minutes)
+                       cfg["enable_thinking"], effective_minutes, strategy=selection_strategy)
     if resume_from is not None:
         with store.measure("restore_s"):
             state = TrainState.from_dict(store.restore(model, optimizer, rngs))
@@ -1170,6 +1266,7 @@ def run_training(
                     gen_s=timing["history_gen_s"], judge_s=timing["history_judge_s"], complete=state.history_done)
     manifest = dict(summary, format="grpo_budget.run.manifest/2", kind="real", run_type="train",
                     run_id=run_id, arm=arm, seed=seed, strategy_version=STRATEGY_VERSIONS[arm],
+                    selection_strategy=selection_strategy,
                     initial_adapter_sha256=digest, final_adapter_sha256=adapter_digest(model),
                     environment=protocol["environment"], generation=settings, time_budget_minutes=effective_minutes,
                     resumed_from=str(resume_from) if resume_from else None, resumed_at_step=session_step,

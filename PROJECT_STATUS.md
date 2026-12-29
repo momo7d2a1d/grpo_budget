@@ -1,5 +1,15 @@
 # 项目二进度记录
 
+## V3.0 第二阶段诊断改造　租卡前两项本地检查（2026-12-29）
+
+**训练器已加入每步裁剪与更新方向记录，微型 Qwen 验证统计、续跑与训练结果不变。** 本地完整测试 **206 项通过**。
+
+- 裁剪记录：`steps.jsonl` 每步新增非零优势 token 分母 `clip_adv_tokens`、实际触发数 `clip_clipped_tokens` / `clip_frac`，并按方向拆分 `clip_pos_*`（正优势且 ratio > 1.2）与 `clip_neg_*`（负优势且 ratio < 0.8）。跳过无信号批次时同名字段为 `null`。
+- 更新方向：对同一批非零优势回答在 `optimizer.step()` 前后分别用同口径前向重新打分，按 token 平均 logp 计算正确答案均分 − 错误答案均分，记录 `logp_gap_before/after/delta`（按回答汇总）与 `logp_paired_gap_*`（同题内先配对再平均），以及 `logp_gap_groups/correct/wrong`。更新后前向在 `torch.no_grad()` 下执行，不改参数、优化器或随机状态。
+- 观测程序：`probe/summary.json` 每个检查点新增 `update_diagnostics`（截至该点的累计裁剪比例、方向 delta 均值与正向更新次数）；每份观测回答新增 `mean_logp`，`train/validation` 增加 `logp`（正确-错误差与题内配对差）。
+- 验证：手算单测覆盖裁剪触发边界与 pooled/paired 差值；微型 Qwen 对照改动前后最终适配器指纹（`76cc6438…` / `d0aa5e20…`）与旧 `steps.jsonl` 字段逐项一致，完整训练、暂停续跑与重叠判题结果一致。
+- 下一步：确认预算后，用诊断题单 `616,633,726,730,732,744,754,760,767,770,778,779` 和 `--pool-ids` 新建运行编号做单卡诊断；租卡与上机尚未执行。
+
 ## V3.0 第二阶段　E1 上机结果（2026-12-29）
 
 **E1（seed 17，lr 1e-6，温度 1.0 全词表采样，20 次有效更新）已在 RTX 4080 SUPER 32G 上完成并独立评测**（运行 `v3-e1-s17-1229`；本机归档 `runs/real/v3-e1-s17-1229/`）。第一阶段提交 [2742e3c](https://github.com/momo7d2a1d/grpo_budget/commit/2742e3c7c1a273513a4e71fd147bab784502d6a6)；[上机自检与执行手册](docs/E1_GPU.md)。本地 198 passed + 3 skipped。

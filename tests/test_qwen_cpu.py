@@ -78,6 +78,15 @@ def test_tiny_qwen_lora_round_trip(tmp_path, tiny_qwen):
     assert full["final_adapter_sha256"] == resumed["final_adapter_sha256"]
     rows = [json.loads(s) for s in (tmp_path / "full" / "steps.jsonl").read_text().splitlines()]
     assert max(r["ratio_dev_max"] for r in rows if not r["skipped_no_signal"]) < 1e-4
+    updated = [r for r in rows if not r["skipped_no_signal"]]
+    assert updated and all(r["clip_adv_tokens"] and r["clip_adv_tokens"] > 0 for r in updated)
+    assert all(r["clip_frac"] is not None and r["logp_gap_delta"] is not None for r in updated)
+    assert all(r["logp_gap_groups"] >= 1 for r in updated)
+    split_rows = [json.loads(s) for s in (tmp_path / "split" / "steps.jsonl").read_text().splitlines()]
+    assert len(split_rows) == len(rows)
+    diag_keys = tr.CLIP_FIELDS + tr.LOGP_GAP_FIELDS
+    for x, y in zip(split_rows, rows):
+        assert [x[k] for k in diag_keys] == [y[k] for k in diag_keys]
     # 外部评测走 PEFT 的 adapter 目录，核对与原子续跑点的张量一致。
     from peft import PeftModel
     saved = tmp_path / "full" / "checkpoints" / f"step-{full['sampling_steps']}" / "adapter"
@@ -103,6 +112,13 @@ def test_tiny_qwen_twenty_updates_and_probes(tmp_path, tiny_qwen):
     assert after["delta_l2"] > 0 and after["zero_gradients"] == 0
     assert all(p["train"]["n"] == 48 and p["validation"]["n"] == 42 for p in result["points"])
     assert all(n > 0 for n in middle["train"]["training_visits"].values())
+    assert before["update_diagnostics"] == dict(updates=0, clip=None, direction=None)
+    assert middle["update_diagnostics"]["updates"] == 10
+    assert middle["update_diagnostics"]["clip"]["adv_tokens"] > 0
+    assert middle["update_diagnostics"]["direction"]["updates"] == 10
+    assert after["update_diagnostics"]["updates"] == 20
+    assert all(p["train"]["logp"]["n"] == 48 and p["validation"]["logp"]["n"] == 42
+               for p in result["points"])
     assert run_probe(root, judge=judge) == result
     assert snapshot == {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
     # 对照同一组磁盘权重和固定种子。逐份比较 270 条，不只比较总分。

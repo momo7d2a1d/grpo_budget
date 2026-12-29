@@ -70,6 +70,14 @@ STRATEGY_VERSIONS = {f"E{i}": f"e{i}-v2" for i in range(1, 7)}
 TASKS_PER_BLOCK_E1 = 2
 SAMPLES_PER_VISIT = 4
 
+# 每步写入 steps.jsonl 的更新诊断字段（跳过无信号批次时保持同名字段为 None）
+CLIP_FIELDS = ("clip_adv_tokens", "clip_clipped_tokens", "clip_frac",
+               "clip_pos_tokens", "clip_pos_clipped", "clip_pos_frac",
+               "clip_neg_tokens", "clip_neg_clipped", "clip_neg_frac")
+LOGP_GAP_FIELDS = ("logp_gap_before", "logp_gap_after", "logp_gap_delta",
+                   "logp_paired_gap_before", "logp_paired_gap_after", "logp_paired_gap_delta",
+                   "logp_gap_groups", "logp_gap_correct", "logp_gap_wrong")
+
 # 阶段 3 的实验臂配置（文档 10 节）：
 #   selection: uniform_block（E1/E2：均匀从题池抽 block_tasks 道题，每题 4 或 8 份）
 #              A（E3/E4/E6：抽 4 候选→两对→choose_from_pair 按 mode 选）
@@ -200,6 +208,103 @@ def has_signal(advantages: "Any") -> bool:
 
     t = advantages if torch.is_tensor(advantages) else torch.as_tensor(advantages)
     return bool((t.abs() > 0).any())
+
+
+def masked_mean_logp(logp: "Any", mask: "Any") -> "Any":
+    """一份回答在有效生成位置上的 token 平均对数概率。"""
+    import torch
+
+    m = mask.to(logp.dtype)
+    return (logp * m).sum() / m.sum().clamp(min=1.0)
+
+
+def clip_diagnostics(
+    logp_new: "Any", logp_old: "Any", advantage: float | "Any", mask: "Any", *, clip_eps: float = 0.2
+) -> dict[str, int]:
+    """单份回答的裁剪计数：只在非零优势 token 上统计实际触发 clip 的方向。
+
+    正优势且 ratio > 1 + clip_eps 或负优势且 ratio < 1 - clip_eps 时，PPO 裁剪项生效。
+    零优势回答返回全零；不修改输入张量，也不产生梯度。
+    """
+    import torch
+
+    counts = dict(adv_tokens=0, clipped=0, adv_pos_tokens=0, adv_pos_clipped=0,
+                  adv_neg_tokens=0, adv_neg_clipped=0)
+    if torch.is_tensor(advantage):
+        advantage = float(advantage.detach().item())
+    adv = float(advantage)
+    valid = mask > 0
+    n_valid = int(valid.sum().item())
+    if n_valid == 0 or adv == 0.0:
+        return counts
+    ratio = torch.exp(logp_new.detach().float() - logp_old.detach().float())
+    if adv > 0:
+        hit = int(((ratio > 1.0 + clip_eps) & valid).sum().item())
+        counts.update(adv_tokens=n_valid, clipped=hit, adv_pos_tokens=n_valid, adv_pos_clipped=hit)
+    else:
+        hit = int(((ratio < 1.0 - clip_eps) & valid).sum().item())
+        counts.update(adv_tokens=n_valid, clipped=hit, adv_neg_tokens=n_valid, adv_neg_clipped=hit)
+    return counts
+
+
+def summarize_clip_diagnostics(counts: dict[str, int]) -> dict[str, Any]:
+    """裁剪计数 -> steps.jsonl 字段（分母为零时比例记 None）。"""
+    def frac(num: int, den: int) -> float | None:
+        return num / den if den else None
+
+    return {
+        "clip_adv_tokens": counts["adv_tokens"],
+        "clip_clipped_tokens": counts["clipped"],
+        "clip_frac": frac(counts["clipped"], counts["adv_tokens"]),
+        "clip_pos_tokens": counts["adv_pos_tokens"],
+        "clip_pos_clipped": counts["adv_pos_clipped"],
+        "clip_pos_frac": frac(counts["adv_pos_clipped"], counts["adv_pos_tokens"]),
+        "clip_neg_tokens": counts["adv_neg_tokens"],
+        "clip_neg_clipped": counts["adv_neg_clipped"],
+        "clip_neg_frac": frac(counts["adv_neg_clipped"], counts["adv_neg_tokens"]),
+    }
+
+
+def reward_logp_gap(records: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    """同批回答更新前后的正确-错误 token 平均对数概率差。
+
+    records 每条含 group_id、reward、before、after（均为该回答的 token 平均 logp）。
+    返回按回答汇总（pooled）与按题组配对（paired，同题内先配对再平均）的差值及 delta。
+    """
+    rows = [r for r in records if r.get("before") is not None and r.get("after") is not None]
+    correct = [r for r in rows if float(r["reward"]) > 0]
+    wrong = [r for r in rows if float(r["reward"]) <= 0]
+    if not correct or not wrong:
+        return None
+
+    def mean(xs: list[float]) -> float:
+        return math.fsum(xs) / len(xs)
+
+    pooled_before = mean([r["before"] for r in correct]) - mean([r["before"] for r in wrong])
+    pooled_after = mean([r["after"] for r in correct]) - mean([r["after"] for r in wrong])
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        groups.setdefault(str(r["group_id"]), []).append(r)
+    paired_before, paired_after = [], []
+    for group in groups.values():
+        c = [r for r in group if float(r["reward"]) > 0]
+        w = [r for r in group if float(r["reward"]) <= 0]
+        if c and w:
+            paired_before.append(mean([r["before"] for r in c]) - mean([r["before"] for r in w]))
+            paired_after.append(mean([r["after"] for r in c]) - mean([r["after"] for r in w]))
+    paired_gap_before = mean(paired_before) if paired_before else None
+    paired_gap_after = mean(paired_after) if paired_after else None
+    return dict(
+        logp_gap_before=pooled_before,
+        logp_gap_after=pooled_after,
+        logp_gap_delta=pooled_after - pooled_before,
+        logp_paired_gap_before=paired_gap_before,
+        logp_paired_gap_after=paired_gap_after,
+        logp_paired_gap_delta=(paired_gap_after - paired_gap_before) if paired_before else None,
+        logp_gap_groups=len(paired_before),
+        logp_gap_correct=len(correct),
+        logp_gap_wrong=len(wrong),
+    )
 
 
 def train_sample_seed(seed: int, arm: str, step: int, block_idx: int, task_id: int, slot: int) -> int:
@@ -645,7 +750,8 @@ def _update(model, optimizer, samples, cfg, device, version):
                 nonzero_adv_frac=float((adv != 0).float().mean()),
                 mixed_groups_per_100_samples=100*mixed/len(samples),
                 skipped_no_signal=not has_signal(adv), loss=None, grad_norm_preclip=None,
-                ratio_dev_step1=None, ratio_dev_max=None, lr=optimizer.param_groups[0]["lr"])
+                ratio_dev_step1=None, ratio_dev_max=None, lr=optimizer.param_groups[0]["lr"],
+                **{k: None for k in CLIP_FIELDS}, **{k: None for k in LOGP_GAP_FIELDS})
     for s, a, w in zip(samples, adv.tolist(), weights):
         s.update(advantage=a, answer_weight=w, group_size=groups[s["group_id"]])
     if info["skipped_no_signal"]:
@@ -654,6 +760,9 @@ def _update(model, optimizer, samples, cfg, device, version):
     model.train()
     optimizer.zero_grad(set_to_none=True)
     total_loss = max_dev = 0.
+    clip_counts = dict(adv_tokens=0, clipped=0, adv_pos_tokens=0, adv_pos_clipped=0,
+                       adv_neg_tokens=0, adv_neg_clipped=0)
+    direction_rows = []
     for s in samples:
         p, c = s["prompt_tokens"], s["completion_tokens"]
         ids = torch.tensor([s["prompt_ids"] + s["completion_ids"]], device=device, dtype=torch.long)
@@ -670,6 +779,14 @@ def _update(model, optimizer, samples, cfg, device, version):
         loss = answer_loss(new, old, s["advantage"], mask, clip_eps=cfg["clip_eps"])
         (loss * s["answer_weight"]).backward()
         total_loss += float(loss.detach()) * s["answer_weight"]
+        if s["advantage"] != 0:
+            counts = clip_diagnostics(new, old, s["advantage"], mask, clip_eps=cfg["clip_eps"])
+            for key, value in counts.items():
+                clip_counts[key] += value
+            direction_rows.append(dict(
+                group_id=s["group_id"], reward=float(s["reward"]),
+                before=float(masked_mean_logp(new.detach(), mask)), after=None,
+                ids=ids, prompt_tokens=p, completion_tokens=c, mask=mask))
     norm = torch.nn.utils.clip_grad_norm_(trainable_parameters(model).values(), cfg["max_grad_norm"],
                                          error_if_nonfinite=True)
     if not version:
@@ -679,7 +796,17 @@ def _update(model, optimizer, samples, cfg, device, version):
         if max_dev > cfg["clip_eps"]:
             print("[train] 警告：首次更新前已有概率比超出裁剪范围，请检查缓存和精度差异", file=sys.stderr)
     optimizer.step()
-    info.update(loss=total_loss, grad_norm_preclip=float(norm), ratio_dev_max=max_dev)
+    if direction_rows:
+        # 更新后用同一组回答重新打分；只读前向，不改参数、优化器或随机状态。
+        with torch.no_grad():
+            for row in direction_rows:
+                after = _positions_logprobs(model, row["ids"], row["prompt_tokens"], row["completion_tokens"])
+                row["after"] = float(masked_mean_logp(after, row["mask"]))
+    info.update(loss=total_loss, grad_norm_preclip=float(norm), ratio_dev_max=max_dev,
+                **summarize_clip_diagnostics(clip_counts))
+    gap = reward_logp_gap(direction_rows)
+    if gap:
+        info.update(gap)
     return info
 
 

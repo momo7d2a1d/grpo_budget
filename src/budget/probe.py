@@ -46,6 +46,76 @@ def _read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _mean(xs):
+    return sum(xs) / len(xs) if xs else None
+
+
+def _frac(num, den):
+    return num / den if den else None
+
+
+def _logp_stats(part):
+    """观测回答在生成策略下的 token 平均 logp；有正误混合时给出正确-错误差。"""
+    data = [r for r in part if isinstance(r.get("mean_logp"), (int, float))]
+    if not data:
+        return None
+    correct = [r["mean_logp"] for r in data if r.get("reward") == 1.0]
+    wrong = [r["mean_logp"] for r in data if r.get("reward") != 1.0]
+    by_task = {}
+    for r in data:
+        by_task.setdefault(str(r["task_id"]), []).append(r)
+    paired = []
+    for rows in by_task.values():
+        c = [r["mean_logp"] for r in rows if r.get("reward") == 1.0]
+        w = [r["mean_logp"] for r in rows if r.get("reward") != 1.0]
+        if c and w:
+            paired.append(_mean(c) - _mean(w))
+    return dict(
+        n=len(data), mean=_mean([r["mean_logp"] for r in data]),
+        correct_mean=_mean(correct), wrong_mean=_mean(wrong),
+        gap=(_mean(correct) - _mean(wrong)) if correct and wrong else None,
+        paired_gap=_mean(paired), paired_tasks=len(paired),
+    )
+
+
+def update_diagnostics(steps):
+    """汇总 steps.jsonl 里非零优势 token 的裁剪计数与更新方向差。"""
+    updates = [s for s in steps if not s.get("skipped_no_signal")]
+    clip_rows = [s for s in updates if s.get("clip_adv_tokens") is not None]
+    if clip_rows:
+        adv = sum(s["clip_adv_tokens"] for s in clip_rows)
+        clipped = sum(s["clip_clipped_tokens"] for s in clip_rows)
+        pos = sum(s["clip_pos_tokens"] for s in clip_rows)
+        pos_clipped = sum(s["clip_pos_clipped"] for s in clip_rows)
+        neg = sum(s["clip_neg_tokens"] for s in clip_rows)
+        neg_clipped = sum(s["clip_neg_clipped"] for s in clip_rows)
+        clip = dict(updates=len(clip_rows),
+                    updates_with_clip=sum(1 for s in clip_rows if s["clip_clipped_tokens"] > 0),
+                    adv_tokens=adv, clipped_tokens=clipped, frac=_frac(clipped, adv),
+                    pos_tokens=pos, pos_clipped=pos_clipped, pos_frac=_frac(pos_clipped, pos),
+                    neg_tokens=neg, neg_clipped=neg_clipped, neg_frac=_frac(neg_clipped, neg))
+    else:
+        clip = None
+    direction_rows = [s for s in updates if s.get("logp_gap_delta") is not None]
+    if direction_rows:
+        def avg(key):
+            return _mean([s[key] for s in direction_rows if s.get(key) is not None])
+        direction = dict(
+            updates=len(direction_rows),
+            gap_before_mean=avg("logp_gap_before"), gap_after_mean=avg("logp_gap_after"),
+            gap_delta_mean=avg("logp_gap_delta"),
+            paired_gap_before_mean=avg("logp_paired_gap_before"),
+            paired_gap_after_mean=avg("logp_paired_gap_after"),
+            paired_gap_delta_mean=avg("logp_paired_gap_delta"),
+            positive_updates=sum(1 for s in direction_rows if s["logp_gap_delta"] > 0),
+            paired_positive_updates=sum(1 for s in direction_rows
+                                        if (s.get("logp_paired_gap_delta") or 0) > 0),
+        )
+    else:
+        direction = None
+    return dict(updates=len(updates), clip=clip, direction=direction)
+
+
 def checkpoints(root, cfg, steps):
     """只能使用第一次达到目标的采样步。跳过更新、暂停等都不会把里程碑推后。"""
     targets = cfg["probe"]["updates"]
@@ -128,7 +198,9 @@ def _decode(model, tokenizer, device, cfg, prompt, job):
             settings.pop(key)
     chat = tr._render_chat(tokenizer, prompt, cfg["train_config"]["enable_thinking"])
     item = tr._generate_one(model, tokenizer, chat, job["sample_seed"] or 0, settings, device)
-    return {k: item[k] for k in ("text", "completion_tokens", "truncated", "elapsed_ms")}
+    out = {k: item[k] for k in ("text", "completion_tokens", "truncated", "elapsed_ms")}
+    out["mean_logp"] = sum(item["old_logps"]) / len(item["old_logps"])
+    return out
 
 
 def _aggregate(rows, baseline, exposures):
@@ -140,6 +212,7 @@ def _aggregate(rows, baseline, exposures):
             wins[str(row["task_id"])] += int(row["reward"])
         reference = baseline[split]["passes_by_task"] if baseline else wins
         result[split] = dict(summarize_eval_rows(part), passes_by_task=dict(wins),
+                             logp=_logp_stats(part),
                              improved=sorted(int(t) for t in wins if wins[t] > reference[t]),
                              regressed=sorted(int(t) for t in wins if wins[t] < reference[t]))
     result["train"]["training_visits"] = {t: exposures[int(t)] for t in result["train"]["passes_by_task"]}
@@ -282,7 +355,8 @@ def run_probe(run_dir, *, time_budget_minutes=None, judge=None, overlap_judge=Fa
             paired = _aggregate(rows, points[0] if points else None, exposures)
             grads = [s["grad_norm_preclip"] for s in steps[:mark["step"]] if not s["skipped_no_signal"]]
             point = dict(mark, **paired, delta_l2=delta, zero_gradients=grads.count(0.),
-                         max_grad_norm=max(grads, default=None), skipped=mark["step"]-mark["updates"])
+                         max_grad_norm=max(grads, default=None), skipped=mark["step"]-mark["updates"],
+                         update_diagnostics=update_diagnostics(steps[:mark["step"]]))
             points.append(point)
             print(f"[probe] 更新 {mark['updates']}，采样步 {mark['step']}，LoRA Δ={delta:.6g}，"
                   f"训练题 {point['train']['passed']}/48，验证 {point['validation']['passed']}/42", flush=True)

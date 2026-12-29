@@ -96,7 +96,13 @@ def test_first_skip_and_actual_target(run, tmp_path):
     steps = read_rows(root, "steps")
     assert [s["policy_version"] for s in steps] == [0, 0, 1]
     assert steps[0]["ratio_dev_step1"] is None and steps[1]["ratio_dev_step1"] == 0
+    assert steps[0]["clip_adv_tokens"] is None and steps[0]["logp_gap_delta"] is None
     assert steps[1]["grad_norm_preclip"] > 0
+    assert steps[1]["clip_adv_tokens"] == 32          # 16 份 × 2 个生成 token，全部非零优势
+    assert steps[1]["clip_pos_tokens"] + steps[1]["clip_neg_tokens"] == 32
+    assert steps[1]["clip_frac"] == 0.0
+    assert steps[1]["logp_gap_groups"] == 4
+    assert steps[1]["logp_gap_correct"] == 4 and steps[1]["logp_gap_wrong"] == 12
     assert len({r["sample_uid"] for r in read_rows(root)}) == 48
     for r in read_rows(root):
         assert len(r["old_logps"]) == len(r["completion_ids"]) == 2
@@ -134,6 +140,13 @@ def test_resume_matches_continuous_training(run, tmp_path, arm):
             expected = state
         else:
             assert state == expected
+    # 更新诊断字段在连续训练与中断续跑之间逐项一致
+    full_steps = read_rows(tmp_path / "full", "steps")
+    trial_steps = read_rows(root, "steps")
+    diag_keys = tr.CLIP_FIELDS + tr.LOGP_GAP_FIELDS
+    assert len(trial_steps) == len(full_steps)
+    for x, y in zip(trial_steps, full_steps):
+        assert [x[k] for k in diag_keys] == [y[k] for k in diag_keys]
 
 
 def test_append_visibility_and_single_group(run, tmp_path):

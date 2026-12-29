@@ -20,6 +20,7 @@ from budget.trainer import (
     TrainState,
     answer_loss,
     batch_loss,
+    clip_diagnostics,
     completion_mask,
     compute_advantages,
     disable_hub_kernels,
@@ -27,10 +28,13 @@ from budget.trainer import (
     has_signal,
     histories_sha256,
     load_state_file,
+    masked_mean_logp,
     peek_block_tasks,
+    reward_logp_gap,
     sample_block_tasks,
     sampler_fingerprint,
     save_state,
+    summarize_clip_diagnostics,
     token_level_loss,
     train_sample_seed,
 )
@@ -74,6 +78,64 @@ def test_advantages_group_of_eight_uses_one_mean():
 def test_has_signal_only_when_some_advantage_nonzero():
     assert has_signal(torch.zeros(16)) is False
     assert has_signal(compute_advantages([0, 1, 0, 1], ["g"] * 4)) is True
+
+
+# ---------------------------------------------------------------------------
+# 更新诊断：非零优势 token 的裁剪计数与正确-错误 logp 差
+# ---------------------------------------------------------------------------
+
+
+def test_clip_diagnostics_counts_only_triggered_nonzero_advantage_tokens():
+    old = torch.zeros(6)
+    mask = torch.tensor([1.0, 1.0, 1.0, 1.0, 1.0, 0.0])  # 最后一个位置无效
+    pos_new = torch.log(torch.tensor([1.5, 1.0, 0.5, 1.19, 1.25, 10.0]))
+    pos = clip_diagnostics(pos_new, old, 1.0, mask)
+    assert pos == dict(adv_tokens=5, clipped=2, adv_pos_tokens=5, adv_pos_clipped=2,
+                       adv_neg_tokens=0, adv_neg_clipped=0)
+    neg_new = torch.log(torch.tensor([0.5, 0.79, 0.81, 1.5, 1.0, 0.1]))
+    neg = clip_diagnostics(neg_new, old, -1.0, mask)
+    assert neg == dict(adv_tokens=5, clipped=2, adv_pos_tokens=0, adv_pos_clipped=0,
+                       adv_neg_tokens=5, adv_neg_clipped=2)
+    assert sum(clip_diagnostics(pos_new, old, 0.0, mask).values()) == 0
+
+    summary = summarize_clip_diagnostics(pos)
+    assert summary["clip_adv_tokens"] == 5 and summary["clip_clipped_tokens"] == 2
+    assert summary["clip_frac"] == pytest.approx(2 / 5)
+    assert summary["clip_pos_frac"] == pytest.approx(2 / 5)
+    assert summary["clip_neg_tokens"] == 0 and summary["clip_neg_frac"] is None
+    empty = summarize_clip_diagnostics(dict(adv_tokens=0, clipped=0, adv_pos_tokens=0,
+                                            adv_pos_clipped=0, adv_neg_tokens=0, adv_neg_clipped=0))
+    assert empty["clip_frac"] is None and empty["clip_pos_frac"] is None and empty["clip_neg_frac"] is None
+
+
+def test_masked_mean_logp_ignores_invalid_positions():
+    logp = torch.tensor([100.0, -1.0, -3.0, -100.0])
+    mask = torch.tensor([0.0, 1.0, 1.0, 0.0])
+    assert float(masked_mean_logp(logp, mask)) == pytest.approx(-2.0)
+
+
+def test_reward_logp_gap_pooled_and_paired_per_group():
+    records = [
+        dict(group_id="g1", reward=1.0, before=-2.0, after=-1.5),
+        dict(group_id="g1", reward=1.0, before=-1.0, after=-0.5),
+        dict(group_id="g1", reward=0.0, before=-3.0, after=-3.5),
+        dict(group_id="g1", reward=0.0, before=-4.0, after=-4.5),
+        dict(group_id="g2", reward=1.0, before=-1.0, after=-1.0),
+        dict(group_id="g2", reward=0.0, before=-2.0, after=-2.0),
+        dict(group_id="g2", reward=0.0, before=-2.0, after=-2.0),
+        dict(group_id="g2", reward=0.0, before=-2.0, after=-2.0),
+    ]
+    gap = reward_logp_gap(records)
+    assert gap["logp_gap_before"] == pytest.approx(1.2666667, abs=1e-6)
+    assert gap["logp_gap_after"] == pytest.approx(1.8, abs=1e-6)
+    assert gap["logp_gap_delta"] == pytest.approx(0.5333333, abs=1e-6)
+    assert gap["logp_paired_gap_before"] == pytest.approx(1.5)
+    assert gap["logp_paired_gap_after"] == pytest.approx(2.0)
+    assert gap["logp_paired_gap_delta"] == pytest.approx(0.5)
+    assert gap["logp_gap_groups"] == 2
+    assert gap["logp_gap_correct"] == 3 and gap["logp_gap_wrong"] == 5
+    same_reward = [dict(group_id="g", reward=1.0, before=-1.0, after=-0.5)]
+    assert reward_logp_gap(same_reward) is None
 
 
 # ---------------------------------------------------------------------------

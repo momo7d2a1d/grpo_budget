@@ -81,10 +81,22 @@ $evalMin = Read-Host '独立评测累计分钟数'
 - **明确获准延长训练时长后**，使用 `train --resume --minutes 41 --extended-total-minutes 75` 可将原 41 分钟的累计时限提高至 75 分钟。数字仅作示例。若已经用掉 41 分钟，只能再花 34 分钟。原始配置、实际花掉的时间、失败生成和块数都保留。`cost.json`、`manifest.json` 的 `budget_extensions` 记录前后时限、当时的用时和训练进度。再次续跑要显式传入已获准的累计时限。此选项仅适用于 E1 的 20 次更新诊断，不用于固定时长的多臂对比。
 - **评测时重叠生成和判题**。给 `probe` 增加 `--overlap-judge`，在单个后台线程隔离判题时，GPU 可预生成下一份回答。每份仍独立运行，当前检查点的所有判题结束后才汇总。如果判题服务中断，未完成的回答计入耗时和生成量，重试时只复用已落盘的有效判定。评测重启需沿用相同选项和预算。耗时按实际墙钟时间统计，不能再加一遍判题用时。
 
+### 下一轮单卡诊断题单（2026-12-29 方案）
+
+确认预算后，可从已有训练题中单列 12 道诊断题，其余协议沿用 A2（seed 17、学习率 1e-6、384 token 上限、20 次更新或 30 个采样步），用新运行编号启动。`probe` 必须与训练使用同一题池：
+
+```powershell
+$pool = '616,633,726,730,732,744,754,760,767,770,778,779'
+.\.venv\Scripts\python.exe scripts/e1.py train --minutes $trainMin --run-id $diagRun --pool-ids $pool @gpu
+.\.venv\Scripts\python.exe scripts/e1.py probe --minutes $evalMin --run-id $diagRun --overlap-judge @gpu
+```
+
+`steps.jsonl` 新增 `clip_*`（非零优势 token 的裁剪分子/分母与正负方向）和 `logp_gap_*` / `logp_paired_gap_*`（同批回答更新前后正确-错误 logp 差）；`probe/summary.json` 的每个检查点给出 `update_diagnostics` 与观测回答的 `logp` 汇总。
+
 ## 4. 核对结果并回收
 
 - 观测集是用独立随机流预先回放 E1 选题顺序，取最早出现的 12 道不同训练题。每题每次固定 4 个相同随机种子，另对验证集 42 题各做一次贪心解码。独立评测不参与训练、选题或历史更新。
-- 只使用第 0、10、20 次真实更新的权重。每次先重载并校验 LoRA 指纹。查看 `probe/summary.json` 的 `delta_l2`、`zero_gradients`、训练题通过数与实际访问次数、验证题通过数、相对初始时改善或退步的题号，以及训练和评测各自的耗时。逐份评测记录位于 `probe/update-*/`。
+- 只使用第 0、10、20 次真实更新的权重。每次先重载并校验 LoRA 指纹。查看 `probe/summary.json` 的 `delta_l2`、`zero_gradients`、训练题通过数与实际访问次数、验证题通过数、相对初始时改善或退步的题号、`update_diagnostics`、`logp` 汇总，以及训练和评测各自的耗时。逐份评测记录位于 `probe/update-*/`。
 - 在实例项目目录执行下面的归档命令，取回整个目录。若改过编号，请替换路径。确认本地文件完整后再释放实例。
 
 ```bash

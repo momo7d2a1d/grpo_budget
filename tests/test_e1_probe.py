@@ -78,6 +78,51 @@ def test_ssh_transport_quotes_paths_and_validates_budget():
             parse(params)
 
 
+def test_update_diagnostics_aggregates_clip_and_direction():
+    steps = [
+        dict(skipped_no_signal=True),
+        dict(skipped_no_signal=False, clip_adv_tokens=10, clip_clipped_tokens=2,
+             clip_pos_tokens=6, clip_pos_clipped=2, clip_neg_tokens=4, clip_neg_clipped=0,
+             logp_gap_before=1.0, logp_gap_after=1.5, logp_gap_delta=0.5,
+             logp_paired_gap_before=1.2, logp_paired_gap_after=1.7, logp_paired_gap_delta=0.5),
+        dict(skipped_no_signal=False, clip_adv_tokens=30, clip_clipped_tokens=0,
+             clip_pos_tokens=20, clip_pos_clipped=0, clip_neg_tokens=10, clip_neg_clipped=0,
+             logp_gap_before=2.0, logp_gap_after=1.8, logp_gap_delta=-0.2,
+             logp_paired_gap_before=2.2, logp_paired_gap_after=2.0, logp_paired_gap_delta=-0.2),
+    ]
+    diag = probe.update_diagnostics(steps)
+    assert diag["updates"] == 2
+    clip = diag["clip"]
+    assert clip["updates"] == 2 and clip["updates_with_clip"] == 1
+    assert clip["adv_tokens"] == 40 and clip["clipped_tokens"] == 2
+    assert clip["frac"] == 0.05
+    assert clip["pos_tokens"] == 26 and clip["pos_clipped"] == 2
+    assert clip["pos_frac"] == pytest.approx(2 / 26)
+    assert clip["neg_tokens"] == 14 and clip["neg_clipped"] == 0 and clip["neg_frac"] == 0.0
+    direction = diag["direction"]
+    assert direction["updates"] == 2
+    assert direction["gap_delta_mean"] == pytest.approx(0.15)
+    assert direction["paired_gap_delta_mean"] == pytest.approx(0.15)
+    assert direction["positive_updates"] == 1 and direction["paired_positive_updates"] == 1
+    empty = probe.update_diagnostics([])
+    assert empty == dict(updates=0, clip=None, direction=None)
+    old = probe.update_diagnostics([dict(skipped_no_signal=False)])
+    assert old == dict(updates=1, clip=None, direction=None)
+
+
+def test_logp_stats_gap_and_paired_tasks():
+    rows = [
+        dict(task_id=1, reward=1.0, mean_logp=-1.0),
+        dict(task_id=1, reward=0.0, mean_logp=-3.0),
+        dict(task_id=2, reward=0.0, mean_logp=-2.0),
+    ]
+    stats = probe._logp_stats(rows)
+    assert stats["n"] == 3
+    assert stats["correct_mean"] == -1.0 and stats["wrong_mean"] == -2.5
+    assert stats["gap"] == 1.5 and stats["paired_gap"] == 2.0 and stats["paired_tasks"] == 1
+    assert probe._logp_stats([dict(task_id=1, reward=1.0)]) is None
+
+
 def test_weight_preflight_checks_index(tmp_path):
     pytest.importorskip("torch")
     pytest.importorskip("safetensors")

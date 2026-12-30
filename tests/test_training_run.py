@@ -273,6 +273,29 @@ def test_coverage_strategies_cover_and_switch(run, tmp_path):
         assert half["sampling_steps"] == 1 and after["optimizer_updates"] == 2
 
 
+def test_branch_from_coverage_boundary(run, tmp_path):
+    src = run("covsrc", selection_strategy="coverage_uniform", stop_after=1)
+    src_root = tmp_path / "covsrc"
+    assert src["optimizer_updates"] == 1
+    fixed = run("covfixed", selection_strategy="coverage_fixed", branch_from=src_root)
+    fixed_root = tmp_path / "covfixed"
+    assert fixed["optimizer_updates"] == 2
+    assert fixed["branch_from"]["boundary_step"] == 1
+    assert fixed["branch_from"]["source_run_id"] == "covsrc"
+    assert [s["step"] for s in read_rows(fixed_root, "steps")] == [1, 2]
+    samples = read_rows(fixed_root)
+    assert {s["task_id"] for s in samples if s["step"] == 1} == {0, 1, 2, 3}
+    assert all(s["select_reason"] in {"exploit_higher_score", "explore_random", "exploit_tie_random"}
+               for s in samples if s["step"] == 2)
+    uni = run("covuni", selection_strategy="coverage_uniform", branch_from=src_root)
+    assert uni["optimizer_updates"] == 2
+    run("unisrc", selection_strategy="uniform", stop_after=1)
+    with pytest.raises(ValueError, match="首轮覆盖"):
+        run("baduni", selection_strategy="coverage_fixed", branch_from=tmp_path / "unisrc")
+    with pytest.raises(ValueError, match="缺少"):
+        run("missing", selection_strategy="coverage_fixed", branch_from=tmp_path / "missing")
+
+
 def test_reject_truncated_sampling_config():
     with pytest.raises(ValueError, match="top_k"):
         tr.generation_settings(dict(temperature=0.8, top_p=0.95, top_k=20), 1, 1)

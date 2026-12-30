@@ -97,6 +97,22 @@ $pool = '616,633,726,730,732,744,754,760,767,770,778,779'
 
 第三阶段策略对照仍在 12 题诊断池做 pilot：`--strategy coverage_uniform`（首轮覆盖后均匀二选一）或 `--strategy coverage_fixed`（首轮覆盖后按 initial/4 固定难度二选一，20% 探索），默认 `uniform`。覆盖臂前 3 个采样步覆盖全部 12 题，随后切换策略；seed 17 结果见 `PROJECT_STATUS.md`（验证 23/42，未超过均匀基线 25/42）。
 
+### 第三阶段全池协议（119 题，命令入口）
+
+本地已实现全池流程的代码入口（尚未上机）：首轮覆盖用 `--no-probe --updates 1000 --stop-after 30 --max-blocks 60 --strategy coverage_uniform --learning-rate 5e-5 --minutes T` 跑 30 个采样步（120 题次：119 题各一次 + 1 次回访，训练同步进行），结束后自动保存 step-30 检查点；随后用 `--branch-from <首轮 run-id> --strategy coverage_fixed`（或 `coverage_uniform`）从同一起点复制状态并续跑，分支的 `cost.json` 计入首轮耗时。均匀基线用 `--strategy uniform --no-probe --stop-after N --max-blocks ...` 跑同样总时间预算 T。每个运行结束后用 `eval` 动作在最终检查点评验证集：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/e1.py train --run-id s3-cov-base-s17 --minutes 150 `
+  --updates 1000 --stop-after 30 --max-blocks 60 --learning-rate 5e-5 --seed 17 `
+  --strategy coverage_uniform --no-probe @gpu
+.\.venv\Scripts\python.exe scripts/e1.py train --run-id s3-cov-fixed-s17 --minutes 150 `
+  --updates 1000 --stop-after 45 --max-blocks 90 --learning-rate 5e-5 --seed 17 `
+  --strategy coverage_fixed --no-probe --branch-from s3-cov-base-s17 @gpu
+.\.venv\Scripts\python.exe scripts/e1.py eval --run-id s3-cov-fixed-s17 --step <最终步> @gpu
+```
+
+（上面步数/时间仅示意；实际 T 与 follow-up 步数待预算确认；`--branch-from` 会校验源配置一致且首轮覆盖题池已完成。）
+
 ## 4. 核对结果并回收
 
 - 观测集是用独立随机流预先回放 E1 选题顺序，取最早出现的 12 道不同训练题。每题每次固定 4 个相同随机种子，另对验证集 42 题各做一次贪心解码。独立评测不参与训练、选题或历史更新。

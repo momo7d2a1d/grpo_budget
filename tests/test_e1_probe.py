@@ -123,6 +123,21 @@ def test_logp_stats_gap_and_paired_tasks():
     assert probe._logp_stats([dict(task_id=1, reward=1.0)]) is None
 
 
+def test_stage3_cli_options():
+    parse = launcher["parse_args"]
+    a = parse(["train", "--minutes", "150", "--run-id", "s3", "--no-probe", "--updates", "1000",
+               "--stop-after", "45", "--max-blocks", "90", "--learning-rate", "5e-5",
+               "--strategy", "coverage_fixed", "--branch-from", "covbase"])
+    assert a.no_probe and a.updates == 1000 and a.stop_after == 45 and a.max_blocks == 90
+    assert a.strategy == "coverage_fixed" and a.branch_from == "covbase"
+    a = parse(["eval", "--run-id", "s3", "--step", "45"])
+    assert a.action == "eval" and a.step == 45
+    for bad in (["eval", "--run-id", "s3"], ["probe", "--minutes", "10", "--strategy", "coverage_fixed"],
+                ["train", "--minutes", "10", "--updates", "0"]):
+        with pytest.raises(SystemExit):
+            parse(bad)
+
+
 def test_weight_preflight_checks_index(tmp_path):
     pytest.importorskip("torch")
     pytest.importorskip("safetensors")

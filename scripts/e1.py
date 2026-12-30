@@ -22,12 +22,18 @@ from budget.ssh_judge import PROBE, StdioJudge, serve
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("action", choices=["check", "smoke", "train", "probe"])
+    p.add_argument("action", choices=["check", "smoke", "train", "probe", "eval"])
     p.add_argument("--model-dir", default="/root/autodl-tmp/models/Qwen3.5-2B")
     p.add_argument("--run-id", default="v3-e1-s17")
     p.add_argument("--seed", type=int, default=17, help="训练与观测随机种子（默认 17；probe 读取运行配置）")
     p.add_argument("--minutes", type=float, help="累计训练或独立评测分钟数，续跑保持原值")
     p.add_argument("--resume", action="store_true", help="续跑原训练目录")
+    p.add_argument("--updates", type=int, default=20, help="目标优化器更新次数（默认 20；第三阶段用大值配合 --stop-after）")
+    p.add_argument("--stop-after", type=int, help="达到第 N 个采样步后停止（包含无信号步）")
+    p.add_argument("--max-blocks", type=int, help="预算块上限（默认取 train.toml）")
+    p.add_argument("--no-probe", action="store_true", help="关闭 20 次更新的可学习性观测（第三阶段/长跑用）")
+    p.add_argument("--branch-from", help="从已完成首轮覆盖的运行目录分支（可传 run-id 或绝对路径）")
+    p.add_argument("--step", type=int, help="eval 动作要评测的检查点采样步")
     p.add_argument("--overlap-judge", action="store_true", help="评测期间在判题时生成下一份，仍逐份隔离判题")
     p.add_argument("--extended-total-minutes", type=float,
                    help="获准延长训练时显式设置新的累计分钟数，保留 --minutes 原值和历史耗时")
@@ -41,7 +47,7 @@ def parse_args(argv=None):
     p.add_argument("--remote-python", default="python")
     p.add_argument("--stdio", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args(argv)
-    if a.action != "check" and (a.minutes is None or not 0 < a.minutes < float("inf")):
+    if a.action in {"smoke", "train", "probe"} and (a.minutes is None or not 0 < a.minutes < float("inf")):
         p.error("请通过 --minutes 指定本次阶段的累计时间上限")
     if a.resume and a.action not in {"train", "smoke"}:
         p.error("--resume 只用于训练和试跑")
@@ -58,6 +64,16 @@ def parse_args(argv=None):
         p.error("--seed 必须为非负整数")
     if a.strategy != "uniform" and a.action not in {"train", "smoke"}:
         p.error("--strategy 仅用于 train/smoke")
+    if a.updates < 1 or (a.stop_after is not None and a.stop_after < 1) or (a.max_blocks is not None and a.max_blocks < 1):
+        p.error("--updates/--stop-after/--max-blocks 必须为正整数")
+    if a.no_probe and a.action not in {"train", "smoke"}:
+        p.error("--no-probe 仅用于 train/smoke")
+    if a.branch_from and a.action not in {"train", "smoke"}:
+        p.error("--branch-from 仅用于 train/smoke")
+    if a.action == "eval" and (a.step is None or a.step < 1):
+        p.error("eval 需要正整数 --step")
+    if a.step is not None and a.action != "eval":
+        p.error("--step 仅用于 eval")
     if not tr._RUN_ID_RE.fullmatch(a.run_id):
         p.error("无效的运行编号")
     if a.ssh and (a.stdio or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", a.ssh)):
@@ -157,11 +173,20 @@ def main(argv=None):
         judge = StdioJudge(sys.stdin, sys.stdout)
         sys.stdout = sys.stderr
     root = tr.TRAIN_RUNS_DIR / a.run_id
-    if a.action == "probe":
+    if a.action in {"probe", "eval"}:
         saved = json.loads((root / "config.json").read_text(encoding="utf-8"))
         a.model_dir = saved["model_dir"]
     preflight(a.model_dir, judge)
     if a.action == "check":
+        return 0
+    if a.action == "eval":
+        from budget.eval import run_eval
+        saved = json.loads((root / "config.json").read_text(encoding="utf-8"))
+        adapter = root / "checkpoints" / f"step-{a.step}" / "adapter"
+        summary = run_eval(model_dir=a.model_dir, split="validation", label=f"{a.run_id}-step{a.step}",
+                           out_root=root / "eval", adapter_dir=adapter, judge=judge,
+                           max_new_tokens=int(saved["train_config"]["max_new_tokens"]))
+        print(f"[eval] {a.run_id} step {a.step}: 验证 {summary['passed']}/{summary['n']} = {summary['pass_rate']:.1%}")
         return 0
     if a.action == "probe":
         report = run_probe(root, time_budget_minutes=a.minutes, judge=judge, overlap_judge=a.overlap_judge)
@@ -170,15 +195,21 @@ def main(argv=None):
     cfg = config.load_config(tr.CONFIGS_DIR / "train.toml")
     if a.learning_rate is not None:
         cfg["learning_rate"] = a.learning_rate
-    result = tr.run_training(arm="E1", seed=a.seed, updates=20, run_id=a.run_id, out_dir=root,
-                             model_dir=a.model_dir, cfg=cfg, learnability=True, judge=judge,
-                             stop_after=1 if a.action == "smoke" else None,
-                             resume_from=root if a.resume else None, time_budget_minutes=a.minutes,
+    branch_from = None
+    if a.branch_from and not a.resume:
+        branch_from = Path(a.branch_from)
+        if not branch_from.is_absolute():
+            branch_from = tr.TRAIN_RUNS_DIR / a.branch_from
+    result = tr.run_training(arm="E1", seed=a.seed, updates=a.updates, run_id=a.run_id, out_dir=root,
+                             model_dir=a.model_dir, cfg=cfg, learnability=not a.no_probe, judge=judge,
+                             stop_after=1 if a.action == "smoke" else a.stop_after,
+                             max_blocks=a.max_blocks, resume_from=root if a.resume else None,
+                             branch_from=branch_from, time_budget_minutes=a.minutes,
                              extended_total_minutes=a.extended_total_minutes,
                              pool_ids=[int(x) for x in a.pool_ids.split(",") if x.strip()] if a.pool_ids else None,
                              selection_strategy=a.strategy)
     m = result["manifest"]
-    print(f"[E1] {m['optimizer_updates']}/20，停止原因 {m['stop_reason']}，"
+    print(f"[E1] {m['optimizer_updates']}/{m['updates_target']}，停止原因 {m['stop_reason']}，"
           f"峰值显存 {m['peak_vram_bytes']/2**30:.2f} GiB，累计 {m['elapsed_s']:.1f}s")
     return int(m["stop_reason"] not in (None, "stop_after"))
 

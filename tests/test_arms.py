@@ -116,6 +116,20 @@ def test_coverage_order_and_step_tasks():
     assert rev3 <= seen and not (set(order[8:]) & rev3)
 
 
+def test_coverage_full_pool_takes_30_steps():
+    pool = list(range(600, 719))
+    assert len(pool) == 119
+    order = coverage_order(17, "E1", pool)
+    seen: set[int] = set()
+    revisits = 0
+    for step in range(1, 31):
+        chosen, rev = coverage_step_tasks(order, seen, 17, step)
+        assert len(chosen) == 4 and len(set(chosen)) == 4
+        revisits += len(rev)
+        seen.update(chosen)
+    assert len(seen) == 119 and revisits == 1
+
+
 def test_history_sample_seed_deterministic_and_distinct():
     s = history_sample_seed(17, 786, 0)
     assert s == history_sample_seed(17, 786, 0)

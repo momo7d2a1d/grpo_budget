@@ -30,6 +30,7 @@ import math
 import os
 import random
 import re
+import shutil
 import sys
 import time
 from collections import Counter
@@ -1039,6 +1040,7 @@ def run_training(
     out_dir: str | Path,
     cfg: dict[str, Any],
     resume_from: str | Path | None = None,
+    branch_from: str | Path | None = None,
     stop_after: int | None = None,
     max_blocks: int | None = None,
     time_budget_minutes: float | None = None,
@@ -1079,10 +1081,13 @@ def run_training(
         raise ValueError("当前协议要求 LoRA dropout 与 KL 系数为零，学习率为有限正数")
     generation_settings(cfg, None, None)
     out_dir = Path(out_dir)
-    if resume_from is None:
+    branch_dir = Path(branch_from) if branch_from is not None else None
+    if branch_dir is not None and resume_from is not None:
+        branch_dir = None  # 已创建分支的续跑：按普通 resume 恢复，不重复复制
+    if resume_from is None and branch_dir is None:
         if out_dir.exists() and any(out_dir.iterdir()):
             raise ValueError("运行目录非空，请使用新 run-id 或 --resume，避免覆盖旧实验")
-    else:
+    elif resume_from is not None:
         if not (out_dir / "recovery.pt").is_file() or not (out_dir / "cost.json").is_file():
             raise ValueError("缺少新协议恢复点或资源账本，无法续跑")
         spent = json.loads((out_dir / "cost.json").read_text(encoding="utf-8"))
@@ -1140,6 +1145,51 @@ def run_training(
         protocol["pool_ids"] = pool
     if selection_strategy != "uniform":
         protocol["selection_strategy"] = selection_strategy
+    branch_source = None
+    if branch_dir is not None:
+        src = branch_dir.resolve()
+        for name in ("config.json", "recovery.pt", "cost.json"):
+            if not (src / name).is_file():
+                raise ValueError(f"分支源缺少 {name}：{src}")
+        src_cfg = json.loads((src / "config.json").read_text(encoding="utf-8"))
+        payload = torch.load(src / "recovery.pt", map_location="cpu", weights_only=True)
+        src_state = payload.get("state", {})
+        if len(src_state.get("histories", {})) != len(pool):
+            raise ValueError("分支源尚未完成首轮覆盖（histories 未覆盖整个题池）")
+        if int(src_state.get("step", 0)) < 1:
+            raise ValueError("分支源没有已提交的采样步")
+        for key in ("format", "arm", "seed", "model_dir", "data_sha256", "tests_version",
+                    "chat_template_sha256", "initial_adapter_sha256", "train_config", "generation"):
+            if src_cfg.get(key) != protocol.get(key):
+                raise ValueError(f"分支源配置不匹配：{key}")
+        if src_cfg.get("pool_ids") != protocol.get("pool_ids"):
+            raise ValueError("分支源题池不匹配")
+        if out_dir.exists() and any(out_dir.iterdir()):
+            raise ValueError("分支运行目录必须不存在或为空")
+        shutil.copytree(src, out_dir)
+        branch_source = {"source_run_id": src_cfg.get("run_id"),
+                         "source_protocol": payload.get("protocol"),
+                         "boundary_step": int(src_state["step"])}
+        protocol["branch_from"] = branch_source
+        new_key = signature(protocol)
+        cost_data = json.loads((out_dir / "cost.json").read_text(encoding="utf-8"))
+        cost_data["protocol"] = new_key
+        atomic_json(out_dir / "cost.json", cost_data)
+        payload["protocol"] = new_key
+        tmp_recovery = out_dir / "recovery.pt.tmp"
+        torch.save(payload, tmp_recovery)
+        tmp_recovery.replace(out_dir / "recovery.pt")
+        for stale in ("manifest.json", "train_summary.json"):
+            if (out_dir / stale).exists():
+                (out_dir / stale).unlink()
+        atomic_json(out_dir / "config.json", protocol)
+        resume_from = out_dir
+        if cost_data.get("budget_extensions"):
+            previous_limit = cost_data["budget_extensions"][-1]["to_minutes"]
+            if extended_total_minutes is None or extended_total_minutes < previous_limit:
+                raise ValueError("请显式指定上次获准的累计时限或更高的已授权总时限")
+        if effective_minutes is not None and cost_data["elapsed_s"] >= effective_minutes * 60:
+            raise ValueError("累计时间预算已经耗尽，不再加载模型")
     store = RunStore(out_dir, resume_from, protocol, start)
     cost = store.cost
     cost["load_s"] += load_s
@@ -1281,6 +1331,8 @@ def run_training(
     if cost.get("budget_extensions"):
         manifest.update(original_time_budget_minutes=time_budget_minutes,
                         budget_extensions=cost["budget_extensions"])
+    if branch_source is not None:
+        manifest["branch_from"] = branch_source
     atomic_json(out_dir / "manifest.json", manifest)
     atomic_json(out_dir / "train_summary.json", summary)
     return {"state": state, "manifest": manifest, "summary": summary}

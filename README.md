@@ -163,6 +163,8 @@ python -m budget train --arm E1 --seed 17 --updates 20 --run-id v3-smoke17 \
 
 第三阶段策略对照 pilot（12 题诊断池、seed 17、lr=5e-5、20 次更新）：`scripts/e1.py` 新增 `--strategy {uniform,coverage_uniform,coverage_fixed}`（首轮确定性打乱题序覆盖全部 12 题后切换策略）。`coverage_uniform`（`v3-e1-diag12-cov-uniform-s17-1230`）：训练题 20→29→35/48，验证 21→21→23/42（改进 558、560、598，退步 563），ΔL2 0.604，152/320=47.5%，方向差 +0.00708（20/20 步为正）；`coverage_fixed`（`v3-e1-diag12-cov-fixed-s17-1230`）：训练题 20→26→37/48，验证 21→22→23/42（改进 558、578、583，退步 563），ΔL2 0.602，208/352=59.1%，方向差 +0.00742（20/20 步为正）。均匀基线 seed 17 为诊断题 32/48、验证 25/42；单 seed pilot 中两覆盖策略提高训练题通过数但未提高验证集，完整 119 题全池协议与多种子复跑暂缓。
 
+全池协议本地入口已补齐：`run_training(..., branch_from=...)` 支持从首轮覆盖检查点分支续跑（复制权重/优化器/RNG/历史/日志并改写策略协议），`scripts/e1.py` 增加 `--updates`、`--stop-after`、`--max-blocks`、`--no-probe`、`--branch-from` 及 `eval --step` 验证集评测动作；119 题 30 步覆盖与分支续跑有单测。全池命令示例见 `docs/E1_GPU.md`，待预算确认后上机。
+
 ### E1–E6 多臂与时间点评测
 
 ```bash

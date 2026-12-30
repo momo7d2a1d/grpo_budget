@@ -289,6 +289,13 @@ def test_branch_from_coverage_boundary(run, tmp_path):
                for s in samples if s["step"] == 2)
     uni = run("covuni", selection_strategy="coverage_uniform", branch_from=src_root)
     assert uni["optimizer_updates"] == 2
+    # 分支运行自身也能按普通 --resume 续跑（协议里保留 branch_from 字段）
+    half = run("covresume", selection_strategy="coverage_fixed", branch_from=src_root,
+               updates=3, stop_after=2)
+    assert half["optimizer_updates"] == 2 and half["stop_reason"] == "stop_after"
+    cont = run("covresume", selection_strategy="coverage_fixed",
+               resume_from=tmp_path / "covresume", updates=3)
+    assert cont["optimizer_updates"] == 3 and cont["branch_from"]["boundary_step"] == 1
     run("unisrc", selection_strategy="uniform", stop_after=1)
     with pytest.raises(ValueError, match="首轮覆盖"):
         run("baduni", selection_strategy="coverage_fixed", branch_from=tmp_path / "unisrc")

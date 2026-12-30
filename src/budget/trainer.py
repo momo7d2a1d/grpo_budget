@@ -1146,6 +1146,13 @@ def run_training(
     if selection_strategy != "uniform":
         protocol["selection_strategy"] = selection_strategy
     branch_source = None
+    if resume_from is not None:
+        saved_cfg_path = out_dir / "config.json"
+        if saved_cfg_path.is_file():
+            saved_cfg = json.loads(saved_cfg_path.read_text(encoding="utf-8"))
+            if saved_cfg.get("branch_from"):
+                protocol["branch_from"] = saved_cfg["branch_from"]
+                branch_source = saved_cfg["branch_from"]
     if branch_dir is not None:
         src = branch_dir.resolve()
         for name in ("config.json", "recovery.pt", "cost.json"):

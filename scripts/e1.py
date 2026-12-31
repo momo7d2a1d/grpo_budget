@@ -34,6 +34,9 @@ def parse_args(argv=None):
     p.add_argument("--no-probe", action="store_true", help="关闭 20 次更新的可学习性观测（第三阶段/长跑用）")
     p.add_argument("--branch-from", help="从已完成首轮覆盖的运行目录分支（可传 run-id 或绝对路径）")
     p.add_argument("--step", type=int, help="eval 动作要评测的检查点采样步")
+    p.add_argument("--split", choices=["validation", "test"], default="validation",
+                   help="eval 动作的评测划分（默认 validation）")
+    p.add_argument("--base", action="store_true", help="eval 动作评测基座（不加载 adapter）")
     p.add_argument("--overlap-judge", action="store_true", help="评测期间在判题时生成下一份，仍逐份隔离判题")
     p.add_argument("--extended-total-minutes", type=float,
                    help="获准延长训练时显式设置新的累计分钟数，保留 --minutes 原值和历史耗时")
@@ -70,8 +73,14 @@ def parse_args(argv=None):
         p.error("--no-probe 仅用于 train/smoke")
     if a.branch_from and a.action not in {"train", "smoke"}:
         p.error("--branch-from 仅用于 train/smoke")
-    if a.action == "eval" and (a.step is None or a.step < 1):
-        p.error("eval 需要正整数 --step")
+    if a.split != "validation" and a.action != "eval":
+        p.error("--split 仅用于 eval")
+    if a.base and a.action != "eval":
+        p.error("--base 仅用于 eval")
+    if a.action == "eval" and not a.base and (a.step is None or a.step < 1):
+        p.error("eval 需要正整数 --step（或 --base）")
+    if a.action == "eval" and a.base and a.step is not None:
+        p.error("--base 不能与 --step 同时使用")
     if a.step is not None and a.action != "eval":
         p.error("--step 仅用于 eval")
     if not tr._RUN_ID_RE.fullmatch(a.run_id):
@@ -182,11 +191,16 @@ def main(argv=None):
     if a.action == "eval":
         from budget.eval import run_eval
         saved = json.loads((root / "config.json").read_text(encoding="utf-8"))
-        adapter = root / "checkpoints" / f"step-{a.step}" / "adapter"
-        summary = run_eval(model_dir=a.model_dir, split="validation", label=f"{a.run_id}-step{a.step}",
+        if a.base:
+            adapter = None
+            label = f"e0-{a.split}"
+        else:
+            adapter = root / "checkpoints" / f"step-{a.step}" / "adapter"
+            label = f"{a.run_id}-step{a.step}"
+        summary = run_eval(model_dir=a.model_dir, split=a.split, label=label,
                            out_root=root / "eval", adapter_dir=adapter, judge=judge,
                            max_new_tokens=int(saved["train_config"]["max_new_tokens"]))
-        print(f"[eval] {a.run_id} step {a.step}: 验证 {summary['passed']}/{summary['n']} = {summary['pass_rate']:.1%}")
+        print(f"[eval] {label}: {a.split} 通过 {summary['passed']}/{summary['n']} = {summary['pass_rate']:.1%}")
         return 0
     if a.action == "probe":
         report = run_probe(root, time_budget_minutes=a.minutes, judge=judge, overlap_judge=a.overlap_judge)

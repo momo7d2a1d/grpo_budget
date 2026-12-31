@@ -132,8 +132,11 @@ def test_stage3_cli_options():
     assert a.strategy == "coverage_fixed" and a.branch_from == "covbase"
     a = parse(["eval", "--run-id", "s3", "--step", "45"])
     assert a.action == "eval" and a.step == 45
+    a = parse(["eval", "--run-id", "s3", "--split", "test", "--base"])
+    assert a.split == "test" and a.base and a.step is None
     for bad in (["eval", "--run-id", "s3"], ["probe", "--minutes", "10", "--strategy", "coverage_fixed"],
-                ["train", "--minutes", "10", "--updates", "0"]):
+                ["train", "--minutes", "10", "--updates", "0"],
+                ["eval", "--run-id", "s3", "--base", "--step", "5"]):
         with pytest.raises(SystemExit):
             parse(bad)
 

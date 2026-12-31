@@ -22,7 +22,8 @@ PROBE = ("def probe(): return 7", [], ["assert probe() == 7"])
 def approved_tests():
     train, _ = load_tests_index()
     _, valid = load_split("validation")
-    pairs = [(r["test_imports"], r["test_list"]) for r in [*train.values(), *valid.values()]]
+    _, test = load_split("test")
+    pairs = [(r["test_imports"], r["test_list"]) for r in [*train.values(), *valid.values(), *test.values()]]
     pairs.append(PROBE[1:])
     return {signature(pair): pair for pair in pairs}
 

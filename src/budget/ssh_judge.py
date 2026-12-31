@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 
+from budget.data import DATA_DIR
 from budget.eval import load_split
 from budget.judge import IsolatedJudge, JudgeResult, load_tests_index
 from budget.run_store import signature
@@ -24,6 +25,9 @@ def approved_tests():
     _, valid = load_split("validation")
     _, test = load_split("test")
     pairs = [(r["test_imports"], r["test_list"]) for r in [*train.values(), *valid.values(), *test.values()]]
+    if (DATA_DIR / "tests" / "external.jsonl").exists():
+        _, external = load_split("external")
+        pairs.extend((r["test_imports"], r["test_list"]) for r in external.values())
     pairs.append(PROBE[1:])
     return {signature(pair): pair for pair in pairs}
 

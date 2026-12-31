@@ -34,7 +34,7 @@ def parse_args(argv=None):
     p.add_argument("--no-probe", action="store_true", help="关闭 20 次更新的可学习性观测（第三阶段/长跑用）")
     p.add_argument("--branch-from", help="从已完成首轮覆盖的运行目录分支（可传 run-id 或绝对路径）")
     p.add_argument("--step", type=int, help="eval 动作要评测的检查点采样步")
-    p.add_argument("--split", choices=["validation", "test"], default="validation",
+    p.add_argument("--split", choices=["validation", "test", "external"], default="validation",
                    help="eval 动作的评测划分（默认 validation）")
     p.add_argument("--base", action="store_true", help="eval 动作评测基座（不加载 adapter）")
     p.add_argument("--overlap-judge", action="store_true", help="评测期间在判题时生成下一份，仍逐份隔离判题")

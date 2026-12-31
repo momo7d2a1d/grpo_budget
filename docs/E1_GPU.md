@@ -131,3 +131,26 @@ sha256sum ../v3-e1-s17-results.tar.gz
 ```
 
 20 次更新只用来定位问题。权重变化但训练题没有改善时，优先做小题集重复训练诊断。仅训练题改善时，检查泛化和逐题变化。最终测试集继续保留。
+
+### E7 覆盖消融与 E8 外部题集（2026-12-31）
+
+E7 复用全池已有检查点，不改训练：固定后续均匀规则，只比较全程均匀 `uniform` 与首轮覆盖后均匀 `coverage_uniform`；在 T=100 分钟的 25/50/75/100% 时间点（取不超过上限的最后完整检查点）分别评 validation 42 题：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/e1.py eval --run-id s3-e1-s17-1230 --step 10 --split validation @gpu
+.\.venv\Scripts\python.exe scripts/e1.py eval --run-id s3-cov-uniform-s29-1230 --step 45 --split validation @gpu
+```
+
+三 seed 结果（通过数 / 42）：25% 均匀 21.67 vs 覆盖 22.67；50% 23.33 vs 25.00；75% 24.00 vs 27.00；100% 25.00 vs 26.67（均值，分别 57.1% vs 64.3%、59.5% vs 63.5%）。三 seed 均值上全程均匀未达到 60%（25.0/42 = 59.5%），无法计算平均节时；仅 seed 43 两臂在评测点上都达到 60%（覆盖 50% 点 27/42、均匀 100% 点 26/42），按 25% 网格粗估节时约 56%，仅单 seed 粗估。动态选题（固定难度）与补采未并入 E7 解释，需另做独立对照。
+
+E8 外部题集由 MBPP full 与现有 train/validation/test 去重（题号、规范化题面、参考解 AST、题面 Jaccard≥0.85）并排除含 test_setup_code 的题，参考解经本机 Docker 隔离判题 509/509 通过后，固定种子 20261231 抽取 128 题；已用过的 257 题测试集不参与任何选择。本地生成/校验与评测命令：
+
+```powershell
+python scripts/prepare_external_e8.py --out-dir data
+.\.venv\Scripts\python.exe scripts/e1.py eval --run-id s3-cov-base-s17-1230 --base --split external @gpu
+.\.venv\Scripts\python.exe scripts/e1.py eval --run-id s3-cov-fixed-s17-1230 --step 54 --split external @gpu
+.\.venv\Scripts\python.exe scripts/e1.py eval --run-id s3-cov-uniform-s17-1230 --step 54 --split external @gpu
+.\.venv\Scripts\python.exe scripts/e1.py eval --run-id s3-e1-s17-1230 --step 52 --split external @gpu
+```
+
+E8 结果（10 组均在同一 RTX 4080 SUPER 32G vGPU 完成）：E0 45/128=35.2%；覆盖后固定难度 49/51/48（均值 49.33/128=38.5%）；覆盖后均匀 51/47/49（均值 49.00/128=38.3%）；全程均匀 48/48/46（均值 47.33/128=37.0%）。三训练方法均值略高于 E0，覆盖两臂略高于全程均匀，但配对 bootstrap 95% 区间全部跨零；详见 `REPORT.md` 与 `PROJECT_STATUS.md`；外部题集结果文件为各运行 `eval/*--external.summary.json`。重画曲线：`python scripts/make_curves.py`（输出 `docs/figs/fig1..fig3`）。

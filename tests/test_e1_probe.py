@@ -158,3 +158,13 @@ def test_weight_preflight_checks_index(tmp_path):
         check(tmp_path)
     save_file({"a": torch.zeros(1)}, tmp_path / "part.safetensors")
     assert check(tmp_path) == 1
+
+def test_external_split_cli_and_ssh_whitelist():
+    parse = launcher["parse_args"]
+    a = parse(["eval", "--run-id", "s3", "--step", "5", "--split", "external"])
+    assert a.split == "external" and a.step == 5
+    from budget.eval import load_split
+    from budget.run_store import signature
+    _, external = load_split("external")
+    rec = next(iter(external.values()))
+    assert signature([rec["test_imports"], rec["test_list"]]) in ssh_judge.approved_tests()

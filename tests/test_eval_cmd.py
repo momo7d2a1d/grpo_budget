@@ -111,3 +111,19 @@ def test_cmd_eval_argument_and_path_errors(tmp_path, capsys):
                  "--run-id", "no-such-run", "--time-points",
                  "--time-budget-minutes", "90"]) == 1
     assert "找不到" in capsys.readouterr().err
+
+def test_load_external_split_counts_and_disjoint():
+    prompts, tests = load_split("external")
+    assert len(prompts) == len(tests) == 128
+    assert {int(p["task_id"]) for p in prompts} == set(tests)
+    for p in prompts:
+        assert set(p) == {"task_id", "prompt", "signature"}
+        assert p["signature"].startswith("def ")
+    for t in tests.values():
+        assert set(t) == {"task_id", "code", "test_imports", "test_list", "tests_version"}
+        assert t["tests_version"].startswith("mbpp-full-external@")
+    existing: set[int] = set()
+    for split in ("train", "validation", "test"):
+        ps, _ = load_split(split)
+        existing |= {int(p["task_id"]) for p in ps}
+    assert not (existing & set(tests))

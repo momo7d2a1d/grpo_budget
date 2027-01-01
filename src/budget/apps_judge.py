@@ -9,8 +9,10 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -54,30 +56,56 @@ def record_signature(record: dict[str, Any]) -> str:
     return hashlib.sha256(data.encode()).hexdigest()
 
 
+def _iter_test_lines(path: Path):
+    if path.suffix == ".gz":
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    yield json.loads(line)
+    else:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                yield json.loads(line)
+
+
+def _load_tests_path(path: Path) -> dict[str, dict[str, Any]]:
+    return {str(rec["task_id"]): rec for rec in _iter_test_lines(path)}
+
+
 def load_apps_tests(split: str) -> dict[str, dict[str, Any]]:
-    """读 data/apps/tests/<split>.jsonl，返回 {task_id: 记录}。"""
-    path = APPS_DIR / "tests" / f"{split}.jsonl"
-    if not path.is_file():
-        raise FileNotFoundError(f"找不到 {path}；缺少 4.0 第一阶段冻结测试")
-    out: dict[str, dict[str, Any]] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            rec = json.loads(line)
-            out[str(rec["task_id"])] = rec
-    return out
+    """读 data/apps/tests/<split>.jsonl（或 .jsonl.gz），返回 {task_id: 记录}。
+
+    LCB 测试体积大不入库：split="lcb" 时从环境变量 V4_LCB_TESTS 指定路径读取，
+    否则尝试 data/apps/tests/lcb.jsonl(.gz)。
+    """
+    if split == "lcb":
+        cands = []
+        env = os.environ.get("V4_LCB_TESTS")
+        if env:
+            cands.append(Path(env))
+        cands += [APPS_DIR / "tests" / "lcb.jsonl", APPS_DIR / "tests" / "lcb.jsonl.gz"]
+        for path in cands:
+            if path.is_file():
+                return _load_tests_path(path)
+        raise FileNotFoundError(f"找不到 LCB 测试文件（候选 {cands}）")
+    for path in (APPS_DIR / "tests" / f"{split}.jsonl", APPS_DIR / "tests" / f"{split}.jsonl.gz"):
+        if path.is_file():
+            return _load_tests_path(path)
+    raise FileNotFoundError(f"找不到 {APPS_DIR / 'tests' / (split + '.jsonl')}；缺少 4.0 第一阶段冻结测试")
 
 
 def approved_apps_tests() -> dict[str, dict[str, Any]]:
-    """冻结测试白名单：{记录指纹: 记录}。"""
+    """冻结测试白名单：{记录指纹: 记录}。若有 V4_LCB_TESTS 环境变量，一并纳入 LCB 测试。"""
     out: dict[str, dict[str, Any]] = {}
     for split in APPROVED_SPLITS:
-        path = APPS_DIR / "tests" / f"{split}.jsonl"
-        if not path.is_file():
-            continue
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                rec = json.loads(line)
-                out[record_signature(rec)] = rec
+        for path in (APPS_DIR / "tests" / f"{split}.jsonl", APPS_DIR / "tests" / f"{split}.jsonl.gz"):
+            if path.is_file():
+                for rec in _iter_test_lines(path):
+                    out[record_signature(rec)] = rec
+    env = os.environ.get("V4_LCB_TESTS")
+    if env and Path(env).is_file():
+        for rec in _iter_test_lines(Path(env)):
+            out[record_signature(rec)] = rec
     return out
 
 

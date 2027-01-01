@@ -251,7 +251,7 @@ def parse_args(argv=None):
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--strategy", choices=list(v4_trainer.STRATEGIES))
     ap.add_argument("--branch-from", default=None)
-    ap.add_argument("--split", choices=["validation", "test", "test_func"], default="validation")
+    ap.add_argument("--split", choices=["validation", "test", "test_func", "lcb"], default="validation")
     ap.add_argument("--adapter-dir", default=None)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--label", default=None)

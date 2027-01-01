@@ -147,7 +147,9 @@ def test_weight_preflight_checks_index(tmp_path):
     from safetensors.torch import save_file
     import torch
     check = launcher["check_weights"]
-    (tmp_path / "config.json").write_text(json.dumps(dict(model_type="qwen3_5", text_config=dict(num_hidden_layers=24))))
+    (tmp_path / "config.json").write_text(json.dumps(dict(
+        model_type="qwen3_5", architectures=["Qwen3_5ForConditionalGeneration"],
+        text_config=dict(num_hidden_layers=24, vocab_size=248320, hidden_size=2048, eos_token_id=248044))))
     (tmp_path / "tokenizer.json").write_text("{}")
     index = tmp_path / "model.safetensors.index.json"
     index.write_text(json.dumps(dict(weight_map=dict(a="part.safetensors"))))

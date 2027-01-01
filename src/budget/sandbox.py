@@ -111,35 +111,22 @@ def _parse_last_json(stdout: str) -> dict[str, Any] | None:
     return None
 
 
-def run_isolated(
-    code: str,
-    test_imports: Sequence[str],
-    test_list: Sequence[str],
+def _execute_payload(
+    payload: dict[str, Any],
     *,
-    image: str = SANDBOX_IMAGE,
-    exec_timeout_s: float = EXEC_TIMEOUT_S,
-    container_timeout_s: float = CONTAINER_TIMEOUT_S,
-    docker: str = "docker",
+    image: str,
+    exec_timeout_s: float,
+    container_timeout_s: float,
+    memory_limit: str,
+    docker: str,
 ) -> SandboxOutcome:
-    """在一次性容器里执行一份候选代码并跑测试，返回 SandboxOutcome。
-
-    参数:
-        code:              候选代码（已按约定解析器处理）
-        test_imports:      判题前要导入的语句（data/tests/*.jsonl 的 test_imports）
-        test_list:         断言列表（data/tests/*.jsonl 的 test_list）
-        image:             判题镜像（默认 python:3.11-slim）
-        exec_timeout_s:    代码执行时限（秒），容器内 timeout 包住
-        container_timeout_s: 宿主兜底超时（秒），超时记 infra_error
-        docker:            docker 命令名
-    """
     start = time.perf_counter()
-    payload = {"code": code, "test_imports": list(test_imports), "test_list": list(test_list)}
     cmd = [
         docker, "run", "--rm", "-i", "--pull=never",
         "--network", "none", "--read-only",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--user", "65534:65534",
-        "--memory", MEMORY_LIMIT, "--memory-swap", MEMORY_SWAP_LIMIT,
+        "--memory", memory_limit, "--memory-swap", memory_limit,
         "--cpus", CPUS, "--pids-limit", PIDS_LIMIT,
         "--tmpfs", f"/tmp:rw,nosuid,nodev,noexec,size={TMPFS_SIZE}",
         "-e", "HOME=/tmp", "-w", "/tmp", image,
@@ -164,7 +151,7 @@ def run_isolated(
     if proc.returncode == 137:
         return SandboxOutcome(
             "failed", "memory_limit_exceeded",
-            f"容器被杀（退出码 137，疑似超过内存上限 {MEMORY_LIMIT}）", elapsed,
+            f"容器被杀（退出码 137，疑似超过内存上限 {memory_limit}）", elapsed,
         )
     result = _parse_last_json(proc.stdout)
     if proc.returncode != 0 or result is None:
@@ -181,6 +168,78 @@ def run_isolated(
             "infra_error", "sandbox_bad_result", f"runner 返回未知状态 {status!r}", elapsed,
         )
     return SandboxOutcome(status, result.get("error_code"), result.get("detail"), elapsed)
+
+
+def run_isolated(
+    code: str,
+    test_imports: Sequence[str],
+    test_list: Sequence[str],
+    *,
+    image: str = SANDBOX_IMAGE,
+    exec_timeout_s: float = EXEC_TIMEOUT_S,
+    container_timeout_s: float = CONTAINER_TIMEOUT_S,
+    memory_limit: str = MEMORY_LIMIT,
+    docker: str = "docker",
+) -> SandboxOutcome:
+    """在一次性容器里执行一份候选代码并跑测试，返回 SandboxOutcome。
+
+    参数:
+        code:              候选代码（已按约定解析器处理）
+        test_imports:      判题前要导入的语句（data/tests/*.jsonl 的 test_imports）
+        test_list:         断言列表（data/tests/*.jsonl 的 test_list）
+        image:             判题镜像（默认 python:3.11-slim）
+        exec_timeout_s:    代码执行时限（秒），容器内 timeout 包住
+        container_timeout_s: 宿主兜底超时（秒），超时记 infra_error
+        docker:            docker 命令名
+    """
+    payload = {"code": code, "test_imports": list(test_imports), "test_list": list(test_list)}
+    return _execute_payload(
+        payload, image=image, exec_timeout_s=exec_timeout_s,
+        container_timeout_s=container_timeout_s, memory_limit=memory_limit, docker=docker,
+    )
+
+
+def run_isolated_cases(
+    code: str,
+    fn_name: str,
+    cases: Sequence[dict[str, Any]],
+    *,
+    dict_int_keys: bool = False,
+    image: str = SANDBOX_IMAGE,
+    exec_timeout_s: float = EXEC_TIMEOUT_S,
+    container_timeout_s: float = CONTAINER_TIMEOUT_S,
+    memory_limit: str = MEMORY_LIMIT,
+    docker: str = "docker",
+) -> SandboxOutcome:
+    """APPS 协议：在一次性容器里执行候选代码并逐条调用 fn_name(*args) 比对 expected。
+
+    dict_int_keys=True 时，参数/期望里的 dict 若键全为整数字串，在容器内还原成 int 键
+    （APPS 官方的 JSON 键修正口径）。
+    """
+    payload = {"code": code, "fn_name": fn_name, "cases": list(cases),
+               "dict_int_keys": bool(dict_int_keys)}
+    return _execute_payload(
+        payload, image=image, exec_timeout_s=exec_timeout_s,
+        container_timeout_s=container_timeout_s, memory_limit=memory_limit, docker=docker,
+    )
+
+
+def run_isolated_stdin(
+    code: str,
+    stdin_cases: Sequence[dict[str, str]],
+    *,
+    image: str = SANDBOX_IMAGE,
+    exec_timeout_s: float = EXEC_TIMEOUT_S,
+    container_timeout_s: float = CONTAINER_TIMEOUT_S,
+    memory_limit: str = MEMORY_LIMIT,
+    docker: str = "docker",
+) -> SandboxOutcome:
+    """APPS 标准输入输出协议：逐用例喂 stdin、收集 stdout 与期望输出比较。"""
+    payload = {"code": code, "stdin_cases": list(stdin_cases)}
+    return _execute_payload(
+        payload, image=image, exec_timeout_s=exec_timeout_s,
+        container_timeout_s=container_timeout_s, memory_limit=memory_limit, docker=docker,
+    )
 
 
 def require_isolation() -> None:

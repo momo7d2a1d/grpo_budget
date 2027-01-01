@@ -1,5 +1,19 @@
 # 项目二进度记录
 
+## 4.0 第一阶段：本地准备完成（2027-01-01，0 GPU·h）
+
+**按《GRPO Budget 4.0 公开数据与训练实验计划》完成租卡前准备：APPS 题库核验冻结 + 判题适配 + 隔离回放 + 题族去重 + 独立划分 + 2B/4B 模型规格核验与预检脚本。** 详见 [docs/V4_STAGE1.md](docs/V4_STAGE1.md)。
+
+- 原始数据：`codeparrot/apps` train/test jsonl（sha256 固定，放 `_scratch/apps_raw/`，不入库）；LiveCodeBench `code_generation_lite` release_v6（`test6.jsonl` 175 题，2025-01-04 → 2025-04-06）。
+- 静态筛选：APPS train 入门级 2,639 → 函数类 + 参考解 + ≥3 组配对 1,923 → 签名匹配 1,923（S3/S4 用稳健解析都无排除；说明：关闭 4300 位整数限制后多回 1 题，文档 1,922/1,917 的差异见 docs）；APPS test 入门级 1,000（官方 test 99% 是 stdin 题）→ function 7 + stdin 617。
+- 判题适配：`sandbox_runner` 新增 function 调用协议（tuple/bool/None/float/list/dict 比较 + 期望值多包一层兼容 + dict_int_keys 还原）与 stdin 协议（逐用例喂 stdin、token 比较、浮点容差）；容器内 `set_int_max_str_digits(0)`。
+- 隔离回放（参考解同一容器连跑两遍全过才入选）：train 1,923 → **1,915 accepted**（8 拒：4 fractions.gcd 旧 API / 2 numpy / 1 超 256MB / 1 缺预置全局变量）；test 624 → **553 accepted**（71 拒：29 超 1MB I/O 上限、28 答案不符/多解、7 顶层 return、4 超时、3 异常）。
+- 题族/跨库去重：精确信号 0；近似题面 Jaccard≥0.6 共 **36 族**（全在各自池内，无跨池同族，训练侧移除 0）；APPS↔MBPP 546 题、APPS↔LCB 无 ≥0.6 近似对，人工复核为同系列/不同版本题。
+- 冻结划分（seed 20270101，`data/apps/`）：**train 1,200 / validation 175 / reserve 540 / test 400（atcoder 233 / codeforces 164 / leetcode 3）/ lcb 175**；题面与测试分离（`prompts/*.jsonl` 无答案无测试；`tests/*.jsonl` 隐藏测试）；LCB 私有测试 101MB gz 不入库（`_scratch/apps_work/frozen/`，可按 manifest 重建）。
+- 模型预检：`src/budget/model_spec.py` 固定 2B（24 层/vocab 248320/hidden 2048/1 片）与 4B（32 层/248320/2560/2 片，约 9.3GB，ModelScope `Qwen/Qwen3.5-4B` 可取）规格；`scripts/preflight_model_v4.py` 保存/重载检查脚本就绪（待 GPU 实跑）。
+- 本地测试 **238 passed + 3 skipped**；新增 `scripts/{prepare,replay,finalize}_apps_v4.py`、`scripts/preflight_model_v4.py`、`tests/test_{sandbox_apps,model_spec,apps_v4}.py`。
+- 下一步（租卡前可先做）：写第二阶段 APPS 采样/测速脚本（2B/4B，24/120 题分层固定、4 答、混合组统计）；租卡后先跑 `preflight_model_v4.py` 两款模型。
+
 ## V3.0 验收补做：E7 覆盖消融、E8 同源去重扩展评测、曲线与成本（2026-12-31）
 
 **完成验收建议的四项补做：整理耗时/费用/退步案例/复现命令、绘制三张曲线、E7 首轮覆盖单因素消融、E8 同源去重扩展评测。最终研究结论不变：工程链路完整通过，但没有可靠证据支持稳定泛化提升或稳定 GPU 节时。**

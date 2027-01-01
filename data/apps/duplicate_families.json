@@ -1,0 +1,1455 @@
+{
+  "threshold": 0.6,
+  "families": [
+    {
+      "family_id": "fam-0019",
+      "members": [
+        {
+          "key": "apps_te-4003",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4003,
+          "url": "https://codeforces.com/problemset/problem/1157/C2"
+        },
+        {
+          "key": "apps_te-4081",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4081,
+          "url": "https://codeforces.com/problemset/problem/1157/C1"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4003",
+          "b": "apps_te-4081",
+          "similarity": 0.908
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0020",
+      "members": [
+        {
+          "key": "apps_te-4018",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4018,
+          "url": "https://codeforces.com/problemset/problem/1183/H"
+        },
+        {
+          "key": "apps_te-4024",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4024,
+          "url": "https://codeforces.com/problemset/problem/1183/E"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4018",
+          "b": "apps_te-4024",
+          "similarity": 0.993
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0021",
+      "members": [
+        {
+          "key": "apps_te-4023",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4023,
+          "url": "https://codeforces.com/problemset/problem/1092/D2"
+        },
+        {
+          "key": "apps_te-4121",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4121,
+          "url": "https://codeforces.com/problemset/problem/1092/D1"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4023",
+          "b": "apps_te-4121",
+          "similarity": 0.927
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0022",
+      "members": [
+        {
+          "key": "apps_te-4030",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4030,
+          "url": "https://codeforces.com/problemset/problem/1296/E2"
+        },
+        {
+          "key": "apps_te-4034",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4034,
+          "url": "https://codeforces.com/problemset/problem/1296/E1"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4030",
+          "b": "apps_te-4034",
+          "similarity": 0.775
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0023",
+      "members": [
+        {
+          "key": "apps_te-4037",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4037,
+          "url": "https://codeforces.com/problemset/problem/1203/F2"
+        },
+        {
+          "key": "apps_te-4039",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4039,
+          "url": "https://codeforces.com/problemset/problem/1203/F1"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4037",
+          "b": "apps_te-4039",
+          "similarity": 0.718
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0024",
+      "members": [
+        {
+          "key": "apps_te-4041",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4041,
+          "url": "https://codeforces.com/problemset/problem/1203/D1"
+        },
+        {
+          "key": "apps_te-4061",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4061,
+          "url": "https://codeforces.com/problemset/problem/1203/D2"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4041",
+          "b": "apps_te-4061",
+          "similarity": 0.964
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0025",
+      "members": [
+        {
+          "key": "apps_te-4077",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4077,
+          "url": "https://codeforces.com/problemset/problem/1005/E2"
+        },
+        {
+          "key": "apps_te-4095",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4095,
+          "url": "https://codeforces.com/problemset/problem/1005/E1"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4077",
+          "b": "apps_te-4095",
+          "similarity": 0.842
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0026",
+      "members": [
+        {
+          "key": "apps_te-4083",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4083,
+          "url": "https://codeforces.com/problemset/problem/1213/D1"
+        },
+        {
+          "key": "apps_te-4171",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4171,
+          "url": "https://codeforces.com/problemset/problem/1213/D2"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "code_ast",
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "code_ast",
+          "a": "apps_te-4083",
+          "b": "apps_te-4171",
+          "similarity": 1.0
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4083",
+          "b": "apps_te-4171",
+          "similarity": 0.989
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0027",
+      "members": [
+        {
+          "key": "apps_te-4096",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4096,
+          "url": "https://codeforces.com/problemset/problem/1118/D1"
+        },
+        {
+          "key": "apps_te-4249",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4249,
+          "url": "https://codeforces.com/problemset/problem/1118/D2"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "code_ast",
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "code_ast",
+          "a": "apps_te-4096",
+          "b": "apps_te-4249",
+          "similarity": 1.0
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4096",
+          "b": "apps_te-4249",
+          "similarity": 0.962
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0028",
+      "members": [
+        {
+          "key": "apps_te-4106",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4106,
+          "url": "https://codeforces.com/problemset/problem/1077/F1"
+        },
+        {
+          "key": "apps_te-4112",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4112,
+          "url": "https://codeforces.com/problemset/problem/1077/F2"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4106",
+          "b": "apps_te-4112",
+          "similarity": 0.984
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0029",
+      "members": [
+        {
+          "key": "apps_te-4138",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4138,
+          "url": "https://codeforces.com/problemset/problem/1216/E2"
+        },
+        {
+          "key": "apps_te-4279",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4279,
+          "url": "https://codeforces.com/problemset/problem/1216/E1"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "code_ast",
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "code_ast",
+          "a": "apps_te-4138",
+          "b": "apps_te-4279",
+          "similarity": 1.0
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4138",
+          "b": "apps_te-4279",
+          "similarity": 0.954
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0030",
+      "members": [
+        {
+          "key": "apps_te-4233",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4233,
+          "url": "https://codeforces.com/problemset/problem/1015/E1"
+        },
+        {
+          "key": "apps_te-4350",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4350,
+          "url": "https://codeforces.com/problemset/problem/1015/E2"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4233",
+          "b": "apps_te-4350",
+          "similarity": 0.986
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0031",
+      "members": [
+        {
+          "key": "apps_te-4317",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4317,
+          "url": "https://atcoder.jp/contests/abc137/tasks/abc137_a"
+        },
+        {
+          "key": "apps_te-4537",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4537,
+          "url": "https://atcoder.jp/contests/abc098/tasks/abc098_a"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4317",
+          "b": "apps_te-4537",
+          "similarity": 0.619
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0032",
+      "members": [
+        {
+          "key": "apps_te-4349",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4349,
+          "url": "https://codeforces.com/problemset/problem/1165/F2"
+        },
+        {
+          "key": "apps_te-4448",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4448,
+          "url": "https://codeforces.com/problemset/problem/1165/F1"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "code_ast",
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "code_ast",
+          "a": "apps_te-4349",
+          "b": "apps_te-4448",
+          "similarity": 1.0
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4349",
+          "b": "apps_te-4448",
+          "similarity": 0.979
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0033",
+      "members": [
+        {
+          "key": "apps_te-4406",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4406,
+          "url": "https://codeforces.com/problemset/problem/1234/B1"
+        },
+        {
+          "key": "apps_te-4510",
+          "pool": "apps_test",
+          "source": "apps",
+          "split": "test",
+          "id": 4510,
+          "url": "https://codeforces.com/problemset/problem/1234/B2"
+        }
+      ],
+      "pools": [
+        "apps_test"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_te-4406",
+          "b": "apps_te-4510",
+          "similarity": 0.98
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0001",
+      "members": [
+        {
+          "key": "apps_tr-2677",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 2677,
+          "url": "https://www.codewars.com/kata/5b2c2c95b6989da552000120"
+        },
+        {
+          "key": "apps_tr-3259",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3259,
+          "url": "https://www.codewars.com/kata/5b277e94b6989dd1d9000009"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2677",
+          "b": "apps_tr-3259",
+          "similarity": 0.817
+        }
+      ],
+      "review": "人工复核：apps_tr-2677~apps_tr-3259(0.817): tv_remote 同输入不同规则（是否允许环绕），不同版本题。其余为同系列/模板相似，不同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0002",
+      "members": [
+        {
+          "key": "apps_tr-2719",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 2719,
+          "url": "https://www.codewars.com/kata/555b73a81a6285b6ce000047"
+        },
+        {
+          "key": "apps_tr-2941",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 2941,
+          "url": "https://www.codewars.com/kata/555de49a04b7d1c13c00000e"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2719",
+          "b": "apps_tr-2941",
+          "similarity": 0.7
+        }
+      ],
+      "review": "人工复核：apps_tr-2719~apps_tr-2941(0.7): add 系列不同规则（乘下标 vs 除下标），不同题。其余为同系列/模板相似，不同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0003",
+      "members": [
+        {
+          "key": "apps_tr-2801",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 2801,
+          "url": "https://www.codewars.com/kata/558db3ca718883bd17000031"
+        },
+        {
+          "key": "apps_tr-4259",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4259,
+          "url": "https://www.codewars.com/kata/5592e5d3ede9542ff0000057"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2801",
+          "b": "apps_tr-4259",
+          "similarity": 0.866
+        }
+      ],
+      "review": "人工复核：apps_tr-2801~apps_tr-4259(0.866): pattern 系列不同参数题（3 参 vs 2 参），不同题。其余为同系列/模板相似，不同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0004",
+      "members": [
+        {
+          "key": "apps_tr-2812",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 2812,
+          "url": "https://www.codewars.com/kata/55749101ae1cf7673800003e"
+        },
+        {
+          "key": "apps_tr-2920",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 2920,
+          "url": "https://www.codewars.com/kata/557341907fbf439911000022"
+        },
+        {
+          "key": "apps_tr-3077",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3077,
+          "url": "https://www.codewars.com/kata/55736129f78b30311300010f"
+        },
+        {
+          "key": "apps_tr-3762",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3762,
+          "url": "https://www.codewars.com/kata/557592fcdfc2220bed000042"
+        },
+        {
+          "key": "apps_tr-4275",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4275,
+          "url": "https://www.codewars.com/kata/5574940eae1cf7d520000076"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2812",
+          "b": "apps_tr-2920",
+          "similarity": 0.616
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2812",
+          "b": "apps_tr-3077",
+          "similarity": 0.611
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2812",
+          "b": "apps_tr-4275",
+          "similarity": 0.771
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2920",
+          "b": "apps_tr-3077",
+          "similarity": 0.723
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2920",
+          "b": "apps_tr-4275",
+          "similarity": 0.622
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3077",
+          "b": "apps_tr-3762",
+          "similarity": 0.603
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3077",
+          "b": "apps_tr-4275",
+          "similarity": 0.616
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3762",
+          "b": "apps_tr-4275",
+          "similarity": 0.603
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0005",
+      "members": [
+        {
+          "key": "apps_tr-2938",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 2938,
+          "url": "https://www.codewars.com/kata/5575ff8c4d9c98bc96000042"
+        },
+        {
+          "key": "apps_tr-4717",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4717,
+          "url": "https://www.codewars.com/kata/5579e6a5256bac65e4000060"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2938",
+          "b": "apps_tr-4717",
+          "similarity": 0.854
+        }
+      ],
+      "review": "人工复核：apps_tr-2938~apps_tr-4717(0.854): pattern 系列不同规则题（n 行 vs 2n-1 行），不同题。其余为同系列/模板相似，不同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0006",
+      "members": [
+        {
+          "key": "apps_tr-2955",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 2955,
+          "url": "https://www.codewars.com/kata/5d72704499ee62001a7068c7"
+        },
+        {
+          "key": "apps_tr-3744",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3744,
+          "url": "https://www.codewars.com/kata/5d6ee508aa004c0019723c1c"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2955",
+          "b": "apps_tr-3744",
+          "similarity": 0.753
+        }
+      ],
+      "review": "人工复核：apps_tr-2955~apps_tr-3744(0.753): oddest 两个版本（平局返回 None vs 保证唯一），不同题。其余为同系列/模板相似，不同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0007",
+      "members": [
+        {
+          "key": "apps_tr-2983",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 2983,
+          "url": "https://www.codewars.com/kata/5769ac186f2dea6304000172"
+        },
+        {
+          "key": "apps_tr-3057",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3057,
+          "url": "https://www.codewars.com/kata/5769a78c6f2dea72b3000027"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-2983",
+          "b": "apps_tr-3057",
+          "similarity": 0.611
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0008",
+      "members": [
+        {
+          "key": "apps_tr-3008",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3008,
+          "url": "https://www.codewars.com/kata/55c7f90ac8025ebee1000062"
+        },
+        {
+          "key": "apps_tr-4181",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4181,
+          "url": "https://www.codewars.com/kata/55c606e6babfc5b2c500007c"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3008",
+          "b": "apps_tr-4181",
+          "similarity": 0.636
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0009",
+      "members": [
+        {
+          "key": "apps_tr-3062",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3062,
+          "url": "https://www.codewars.com/kata/58ba6fece3614ba7c200017f"
+        },
+        {
+          "key": "apps_tr-4228",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4228,
+          "url": "https://www.codewars.com/kata/58df62fe95923f7a7f0000cc"
+        },
+        {
+          "key": "apps_tr-4244",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4244,
+          "url": "https://www.codewars.com/kata/58e26b5d92d04c7a4f00020a"
+        },
+        {
+          "key": "apps_tr-4604",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4604,
+          "url": "https://www.codewars.com/kata/58de819eb76cf778fe00005c"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3062",
+          "b": "apps_tr-4228",
+          "similarity": 0.662
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3062",
+          "b": "apps_tr-4244",
+          "similarity": 0.615
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3062",
+          "b": "apps_tr-4604",
+          "similarity": 0.633
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-4228",
+          "b": "apps_tr-4604",
+          "similarity": 0.627
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-4244",
+          "b": "apps_tr-4604",
+          "similarity": 0.705
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0010",
+      "members": [
+        {
+          "key": "apps_tr-3267",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3267,
+          "url": "https://www.codewars.com/kata/57f222ce69e09c3630000212"
+        },
+        {
+          "key": "apps_tr-3545",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3545,
+          "url": "https://www.codewars.com/kata/57f22b0f1b5432ff09001cab"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3267",
+          "b": "apps_tr-3545",
+          "similarity": 0.672
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0011",
+      "members": [
+        {
+          "key": "apps_tr-3309",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3309,
+          "url": "https://www.codewars.com/kata/5855777bb45c01bada0002ac"
+        },
+        {
+          "key": "apps_tr-3498",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3498,
+          "url": "https://www.codewars.com/kata/57cf3dad05c186ba22000348"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3309",
+          "b": "apps_tr-3498",
+          "similarity": 0.609
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0012",
+      "members": [
+        {
+          "key": "apps_tr-3342",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3342,
+          "url": "https://www.codewars.com/kata/5572f7c346eb58ae9c000047"
+        },
+        {
+          "key": "apps_tr-3934",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3934,
+          "url": "https://www.codewars.com/kata/55733d3ef7c43f8b0700007c"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3342",
+          "b": "apps_tr-3934",
+          "similarity": 0.7
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0013",
+      "members": [
+        {
+          "key": "apps_tr-3346",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3346,
+          "url": "https://www.codewars.com/kata/561e9c843a2ef5a40c0000a4"
+        },
+        {
+          "key": "apps_tr-3520",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3520,
+          "url": "https://www.codewars.com/kata/5613d06cee1e7da6d5000055"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3346",
+          "b": "apps_tr-3520",
+          "similarity": 0.673
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0014",
+      "members": [
+        {
+          "key": "apps_tr-3353",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3353,
+          "url": "https://www.codewars.com/kata/5714041e8807940ff3001140"
+        },
+        {
+          "key": "apps_tr-3844",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 3844,
+          "url": "https://www.codewars.com/kata/571df7c31f95429529000092"
+        },
+        {
+          "key": "apps_tr-4159",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4159,
+          "url": "https://www.codewars.com/kata/570eb07e127ad107270005fe"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3353",
+          "b": "apps_tr-3844",
+          "similarity": 0.776
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3353",
+          "b": "apps_tr-4159",
+          "similarity": 0.882
+        },
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-3844",
+          "b": "apps_tr-4159",
+          "similarity": 0.75
+        }
+      ],
+      "review": "人工复核：apps_tr-3353~apps_tr-4159(0.882): 同系列 Nova polynomial 不同运算题（subtract vs multiply），不同题。其余为同系列/模板相似，不同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0015",
+      "members": [
+        {
+          "key": "apps_tr-4122",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4122,
+          "url": "https://www.codewars.com/kata/56fe9a0c11086cd842000008"
+        },
+        {
+          "key": "apps_tr-4705",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4705,
+          "url": "https://www.codewars.com/kata/5714803d2817ffce17000a35"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-4122",
+          "b": "apps_tr-4705",
+          "similarity": 0.626
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0016",
+      "members": [
+        {
+          "key": "apps_tr-4357",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4357,
+          "url": "https://www.codewars.com/kata/5a512f6a80eba857280000fc"
+        },
+        {
+          "key": "apps_tr-4658",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4658,
+          "url": "https://www.codewars.com/kata/5a63948acadebff56f000018"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-4357",
+          "b": "apps_tr-4658",
+          "similarity": 0.635
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0017",
+      "members": [
+        {
+          "key": "apps_tr-4458",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4458,
+          "url": "https://www.codewars.com/kata/57873ab5e55533a2890000c7"
+        },
+        {
+          "key": "apps_tr-4682",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4682,
+          "url": "https://www.codewars.com/kata/5787628de55533d8ce000b84"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-4458",
+          "b": "apps_tr-4682",
+          "similarity": 0.62
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0018",
+      "members": [
+        {
+          "key": "apps_tr-4628",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4628,
+          "url": "https://www.codewars.com/kata/56d3e702fc231fdf72001779"
+        },
+        {
+          "key": "apps_tr-4652",
+          "pool": "apps_train",
+          "source": "apps",
+          "split": "train",
+          "id": 4652,
+          "url": "https://www.codewars.com/kata/56cafdabc8cfcc3ad4000a2b"
+        }
+      ],
+      "pools": [
+        "apps_train"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "apps_tr-4628",
+          "b": "apps_tr-4652",
+          "similarity": 0.63
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0036",
+      "members": [
+        {
+          "key": "lcb-v6:atcoder:abc397_c",
+          "pool": "lcb",
+          "source": "lcb",
+          "split": "lcb",
+          "id": "abc397_c",
+          "url": ""
+        },
+        {
+          "key": "lcb-v6:atcoder:abc397_f",
+          "pool": "lcb",
+          "source": "lcb",
+          "split": "lcb",
+          "id": "abc397_f",
+          "url": ""
+        }
+      ],
+      "pools": [
+        "lcb"
+      ],
+      "signals": [
+        "near_prompt_jaccard"
+      ],
+      "edges": [
+        {
+          "signal": "near_prompt_jaccard",
+          "a": "lcb-v6:atcoder:abc397_c",
+          "b": "lcb-v6:atcoder:abc397_f",
+          "similarity": 0.677
+        }
+      ],
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
+    },
+    {
+      "family_id": "fam-0035",
+      "members": [
+        {
+          "key": "mbpp:test:141",
+          "pool": "mbpp",
+          "source": "mbpp",
+          "split": "test",
+          "id": 141,
+          "url": ""
+        },
+        {
+          "key": "mbpp:test:71",
+          "pool": "mbpp",
+          "source": "mbpp",
+          "split": "test",
+          "id": 71,
+          "url": ""
+        }
+      ],
+      "pools": [
+        "mbpp"
+      ],
+      "signals": [
+        "prompt"
+      ],
+      "edges": [
+        {
+          "signal": "prompt",
+          "a": "mbpp:test:141",
+          "b": "mbpp:test:71",
+          "similarity": 1.0
+        }
+      ],
+      "review": "精确信号（链接/题面/AST 完全相同）"
+    },
+    {
+      "family_id": "fam-0034",
+      "members": [
+        {
+          "key": "mbpp:train:758",
+          "pool": "mbpp",
+          "source": "mbpp",
+          "split": "train",
+          "id": 758,
+          "url": ""
+        },
+        {
+          "key": "mbpp:train:779",
+          "pool": "mbpp",
+          "source": "mbpp",
+          "split": "train",
+          "id": 779,
+          "url": ""
+        }
+      ],
+      "pools": [
+        "mbpp"
+      ],
+      "signals": [
+        "code_ast"
+      ],
+      "edges": [
+        {
+          "signal": "code_ast",
+          "a": "mbpp:train:758",
+          "b": "mbpp:train:779",
+          "similarity": 1.0
+        }
+      ],
+      "review": "精确信号（链接/题面/AST 完全相同）"
+    }
+  ]
+}

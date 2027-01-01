@@ -115,29 +115,9 @@ def ssh_command(a):
 
 def check_weights(folder):
     """离线检查配置、分词器和 safetensors 文件，防止误用空目录或残缺分片。"""
-    from safetensors import safe_open
-    info = json.loads((folder / "config.json").read_text(encoding="utf-8"))
-    if info.get("model_type") != "qwen3_5" or info.get("text_config", {}).get("num_hidden_layers") != 24:
-        raise ValueError("请核对 Qwen3.5-2B 模型配置及文本层数")
-    if not (folder / "tokenizer.json").is_file():
-        raise ValueError("缺少 tokenizer.json")
-    index = folder / "model.safetensors.index.json"
-    if index.is_file():
-        expected = json.loads(index.read_text(encoding="utf-8"))["weight_map"]
-        shards = sorted(set(expected.values()))
-    else:
-        expected = {}
-        shards = ["model.safetensors"]
-    if not shards:
-        raise ValueError("权重索引为空")
-    for name in shards:
-        if Path(name).name != name or not name.endswith(".safetensors") or not (folder / name).is_file():
-            raise ValueError(f"缺失或非法权重分片：{name}")
-        with safe_open(str(folder / name), framework="pt", device="cpu") as f:
-            keys = set(f.keys())
-            if not keys or any(k not in keys for k, v in expected.items() if v == name):
-                raise ValueError(f"权重分片不完整：{name}")
-    return len(shards)
+    from budget.model_spec import check_weight_shards
+
+    return check_weight_shards(folder)
 
 
 def preflight(model_dir, judge):
@@ -161,6 +141,11 @@ def preflight(model_dir, judge):
     from transformers import AutoTokenizer, Qwen3_5ForConditionalGeneration  # noqa: F401
     print(f"[check] transformers {transformers.__version__}, peft {peft.__version__}, accelerate {accelerate.__version__}")
     shards = check_weights(Path(model_dir))
+    from budget.model_spec import identify_model
+
+    spec = identify_model(Path(model_dir))
+    print(f"[check] 模型规格核验通过：{spec['name']}（文本 {spec['num_hidden_layers']} 层，"
+          f"词表 {spec['vocab_size']}，eos {spec['eos_token_id']}，{shards} 份权重文件）")
     tok = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
     tasks = tr._load_task_inputs()
     tests, _ = tr.load_tests_index()

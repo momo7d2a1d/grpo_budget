@@ -21,6 +21,7 @@ import ast
 import contextlib
 import io
 import json
+import math
 import os
 import re
 import socket
@@ -46,7 +47,17 @@ def _names_called_in_tests(test_list):
 
 
 def run_case(payload):
-    """执行候选代码 + 跑全部测试，返回 {"status", "error_code", "detail"}。"""
+    """执行候选代码 + 跑全部测试，返回 {"status", "error_code", "detail"}。
+
+    两种协议（按 payload 字段区分）：
+    - MBPP 断言协议：test_imports + test_list（assert 语句字符串）；
+    - APPS 函数调用协议：fn_name + cases = [{"args": [...], "expected": ...}]；
+    - APPS 标准输入输出协议：stdin_cases = [{"input": "...", "output": "..."}]。
+    """
+    if "cases" in payload:
+        return _run_cases(payload)
+    if "stdin_cases" in payload:
+        return _run_stdin_cases(payload)
     code = payload["code"]
     test_imports = list(payload.get("test_imports") or [])
     test_list = list(payload.get("test_list") or [])
@@ -92,6 +103,182 @@ def run_case(payload):
     return {"status": "passed", "error_code": None, "detail": None}
 
 
+# ---------------------------------------------------------------------------
+# APPS 函数调用协议（fn_name + cases）：
+# 比较规则（写死在这里，判题与回放共用同一实现）：
+# - 输出里的 tuple 一律按 list 比较（参考解常返回 tuple）；
+# - bool / None 类型严格（True 不能顶替 1）；整数精确；浮点数用
+#   math.isclose(rel_tol=1e-6, abs_tol=1e-6)；list 逐元素递归；dict 键值递归；
+# - 兼容 APPS 官方「期望值多包了一层 list」的写法：输出等于 expected，
+#   或 expected 非空且输出等于 expected[0]，都算通过。
+# ---------------------------------------------------------------------------
+
+
+def _normalize_out(value):
+    if isinstance(value, tuple):
+        return [_normalize_out(v) for v in value]
+    if isinstance(value, list):
+        return [_normalize_out(v) for v in value]
+    return value
+
+
+def _deep_eq(a, b):
+    if isinstance(a, bool) or isinstance(b, bool):
+        return isinstance(a, bool) and isinstance(b, bool) and a == b
+    if a is None or b is None:
+        return a is None and b is None
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        if isinstance(a, int) and isinstance(b, int):
+            return a == b
+        return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-6)
+    if isinstance(a, str) or isinstance(b, str):
+        return isinstance(a, str) and isinstance(b, str) and a == b
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_deep_eq(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_deep_eq(a[k], b[k]) for k in a)
+    return a == b
+
+
+def _matches(actual, expected):
+    actual = _normalize_out(actual)
+    expected = _normalize_out(expected)
+    if _deep_eq(actual, expected):
+        return True
+    if isinstance(expected, list) and expected and _deep_eq(actual, expected[0]):
+        return True
+    return False
+
+
+def _resolve_entry(ns, fn_name):
+    """取入口：顶层同名函数优先；否则 class Solution 的同名方法（实例化调用）。"""
+    obj = ns.get(fn_name)
+    if callable(obj):
+        return obj, None
+    cls = ns.get("Solution")
+    if isinstance(cls, type):
+        method = getattr(cls, fn_name, None)
+        if callable(method):
+            try:
+                inst = cls()
+            except Exception as exc:  # noqa: BLE001
+                return None, ("exception", f"Solution(): {type(exc).__name__}: {exc}")
+            return getattr(inst, fn_name), None
+    return None, ("missing_entry", f"entry function {fn_name!r} not defined")
+
+
+def _int_key_map(d):
+    """JSON 只能存字符串键；APPS 官方口径：键全是整数字串的 dict 还原成 int 键。"""
+    try:
+        return {int(k): v for k, v in d.items()}
+    except (ValueError, TypeError, AttributeError):
+        return d
+
+
+def _restore_dict_int(args, expected):
+    args2 = [_int_key_map(a) if isinstance(a, dict) else a for a in args]
+    if isinstance(expected, dict):
+        expected2 = _int_key_map(expected)
+    elif isinstance(expected, list) and expected and isinstance(expected[0], dict):
+        expected2 = [_int_key_map(expected[0])]
+    else:
+        expected2 = expected
+    return args2, expected2
+
+
+def _run_cases(payload):
+    code = payload["code"]
+    fn_name = payload["fn_name"]
+    cases = list(payload.get("cases") or [])
+    dict_int_keys = bool(payload.get("dict_int_keys"))
+    ns = {"__name__": "__candidate__"}
+    try:
+        exec(compile(code, "<candidate>", "exec"), ns)
+    except SyntaxError as exc:
+        return {"status": "failed", "error_code": "syntax_error", "detail": str(exc)[:200]}
+    except SystemExit as exc:
+        return {"status": "failed", "error_code": "exception", "detail": f"SystemExit: {exc}"[:200]}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "failed", "error_code": "exception",
+                "detail": f"{type(exc).__name__}: {exc}"[:200]}
+    fn, err = _resolve_entry(ns, fn_name)
+    if err is not None:
+        return {"status": "failed", "error_code": err[0], "detail": err[1][:200]}
+    for idx, case in enumerate(cases):
+        args = case.get("args") or []
+        expected = case.get("expected")
+        if dict_int_keys:
+            args, expected = _restore_dict_int(args, expected)
+        try:
+            out = fn(*args)
+        except SystemExit as exc:
+            return {"status": "failed", "error_code": "exception",
+                    "detail": f"case {idx}: SystemExit: {exc}"[:200]}
+        except Exception as exc:  # noqa: BLE001
+            return {"status": "failed", "error_code": "exception",
+                    "detail": f"case {idx}: {type(exc).__name__}: {exc}"[:200]}
+        if not _matches(out, expected):
+            return {"status": "failed", "error_code": "wrong_answer",
+                    "detail": f"case {idx}: got {repr(out)[:90]} expected {repr(expected)[:90]}"[:300]}
+    return {"status": "passed", "error_code": None, "detail": None}
+
+
+# ---------------------------------------------------------------------------
+# APPS 标准输入输出协议（stdin_cases）：
+# - 每个用例把 input 作为 sys.stdin、以 __name__ == "__main__" 重新执行候选代码，
+#   收集 stdout 与 output 比较（双方按空白拆 token：忽略行尾空格与空行差异）；
+# - token 不相同但个数相同且都能解析为数字时，按 isclose(1e-6) 比较（浮点输出）；
+# - SystemExit(0/None) 视为正常结束；非零退出码记 exception。
+# ---------------------------------------------------------------------------
+
+
+def _stdout_match(got, expected):
+    a = got.split()
+    b = expected.split()
+    if a == b:
+        return True
+    if len(a) == len(b):
+        try:
+            fa = [float(x) for x in a]
+            fb = [float(x) for x in b]
+        except ValueError:
+            return False
+        return all(math.isclose(x, y, rel_tol=1e-6, abs_tol=1e-6) for x, y in zip(fa, fb))
+    return False
+
+
+def _run_stdin_cases(payload):
+    code = payload["code"]
+    cases = list(payload.get("stdin_cases") or [])
+    try:
+        code_obj = compile(code, "<candidate>", "exec")
+    except SyntaxError as exc:
+        return {"status": "failed", "error_code": "syntax_error", "detail": str(exc)[:200]}
+    for idx, case in enumerate(cases):
+        stdin = io.StringIO(case.get("input", ""))
+        stdout = io.StringIO()
+        ns = {"__name__": "__main__"}
+        old_stdin = sys.stdin
+        try:
+            sys.stdin = stdin
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+                exec(code_obj, ns)
+        except SystemExit as exc:
+            if exc.code not in (None, 0):
+                return {"status": "failed", "error_code": "exception",
+                        "detail": f"case {idx}: SystemExit: {exc}"[:200]}
+        except Exception as exc:  # noqa: BLE001
+            return {"status": "failed", "error_code": "exception",
+                    "detail": f"case {idx}: {type(exc).__name__}: {exc}"[:200]}
+        finally:
+            sys.stdin = old_stdin
+        got = stdout.getvalue()
+        if not _stdout_match(got, case.get("output", "")):
+            return {"status": "failed", "error_code": "wrong_answer",
+                    "detail": f"case {idx}: got {repr(got)[:90]} expected {repr(case.get('output', ''))[:90]}"[:300]}
+    return {"status": "passed", "error_code": None, "detail": None}
+
+
 def isolation_ready():
     """每一次容器内执行前检查内核实际报告的约束，任何检查异常均停止。"""
     try:
@@ -108,6 +295,8 @@ def isolation_ready():
 
 
 def main():
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)  # 允许参考答案里的大整数转字符串（默认 4300 位会 ValueError）
     if not isolation_ready():
         print(json.dumps({"status": "infra_error", "detail": "isolation check failed"}))
         return

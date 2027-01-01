@@ -1,0 +1,186 @@
+{
+  "generated_at": "2027-01-01T15:48:36",
+  "pipeline": "4.0 第一阶段（本地准备）",
+  "static_report_ref": "static_report.json",
+  "raw_manifest_ref": "raw_manifest.json",
+  "inputs": {
+    "apps": {
+      "repo": "codeparrot/apps",
+      "hf_revision": "21e74ddf8de1a21436da12e3e653065c5213e9d1",
+      "license": "MIT",
+      "raw_manifest": "raw_manifest.json"
+    },
+    "livecodebench": {
+      "available": true,
+      "repo": "livecodebench/code_generation_lite",
+      "revision": "0fe84c3912ea0c4d4a78037083943e8f0c4dd505",
+      "file": "test6.jsonl",
+      "raw_sha256": "bb4c364f71921c4495a6ad15abe1a927350b720009f4933e2e71f8af0f6fd1f5",
+      "version": "release_v6",
+      "grading_cases": "private_test_cases",
+      "problems": 175,
+      "platform_count": {
+        "atcoder": 112,
+        "leetcode": 63
+      },
+      "difficulty_count": {
+        "easy": 43,
+        "hard": 80,
+        "medium": 52
+      },
+      "testtype_count": {
+        "stdin": 112,
+        "functional": 63
+      },
+      "date_range": [
+        "2025-01-04T00:00:00",
+        "2025-04-06T00:00:00"
+      ],
+      "tests_total_cases": 6537,
+      "tests_total_chars": 282130825
+    },
+    "mbpp": {
+      "note": "历史题 119+42+257+128 保留旧结果，不参与本轮选型；仅用于跨库去重"
+    }
+  },
+  "static_screening": {
+    "train": {
+      "total": 5000,
+      "introductory": 2639,
+      "function_s2": 1923,
+      "function_s3_consistent_inputs": 1923,
+      "function_s4_final": 1923
+    },
+    "test": {
+      "total": 5000,
+      "introductory": 1000,
+      "function_s2": 8,
+      "function_s3_consistent_inputs": 8,
+      "function_s4_final": 7,
+      "stdin_s2": 618,
+      "stdin_s3_consistent_inputs": 617,
+      "stdin_s4_final": 617
+    }
+  },
+  "replay": {
+    "train": {
+      "recorded": 1923,
+      "accepted": 1915,
+      "accepted_by_mode": {
+        "strip_quotes": 1908,
+        "strip_quotes_dict_int": 7
+      }
+    },
+    "test": {
+      "recorded": 624,
+      "accepted": 553,
+      "accepted_by_mode": {
+        "stdin": 549,
+        "strip_quotes": 4
+      }
+    }
+  },
+  "dedup": {
+    "near_threshold": 0.6,
+    "families": 36,
+    "train_removed_cross_duplicate": 0
+  },
+  "test_io_cap_chars": 1000000,
+  "split_seed": 20270101,
+  "splits": {
+    "train": {
+      "n": 1200,
+      "target": "800–1,200",
+      "platform": {
+        "codewars.com": 1200
+      }
+    },
+    "validation": {
+      "n": 175,
+      "target": "150–200",
+      "platform": {
+        "codewars.com": 175
+      }
+    },
+    "reserve": {
+      "n": 540,
+      "note": "训练预备池（未冻结文件，可后续补采样）"
+    },
+    "test": {
+      "n": 400,
+      "target": "300–500",
+      "platform": {
+        "atcoder.jp": 233,
+        "codeforces.com": 164,
+        "leetcode.com": 3
+      }
+    },
+    "lcb": {
+      "n": 175,
+      "target": "100–200",
+      "version": "release_v6"
+    }
+  },
+  "files": {
+    "prompts/train.jsonl": {
+      "records": 1200,
+      "sha256": "e5ee99feae17ed8337a6ccced3ea6cc51611e24796c3e81a9b3bd26e49f3f806",
+      "bytes": 1304126
+    },
+    "tests/train.jsonl": {
+      "records": 1200,
+      "sha256": "eed375a32e00b6df2b8775eb331fd9e6ecf69ba10a8f91831e22f26a94e8275e",
+      "bytes": 1613723
+    },
+    "prompts/validation.jsonl": {
+      "records": 175,
+      "sha256": "a554adcae6e01049c19372c8032e94f2eef7c2b7f64139a9e3f2bb758baa7be6",
+      "bytes": 176113
+    },
+    "tests/validation.jsonl": {
+      "records": 175,
+      "sha256": "b0c937fee3f8b0b8a55358ca82ef5b6078d270ae4ae3ec671a352112c4e8a5c9",
+      "bytes": 128229
+    },
+    "prompts/test.jsonl": {
+      "records": 400,
+      "sha256": "ba2052300fa35b490e880ef88d0167d07fbc7c384e0ee53e0ad58c88b94d5539",
+      "bytes": 565408
+    },
+    "tests/test.jsonl": {
+      "records": 400,
+      "sha256": "4bd11427b06b6e7568a5b061a929b710127734e6b4d04d5c5ffa589173a8d39c",
+      "bytes": 920069
+    },
+    "prompts/lcb.jsonl": {
+      "records": 175,
+      "sha256": "aab06622ad4e159e199596bd0c80a37da99b07d282c77e5d2dde45cb78b7e16c",
+      "bytes": 319477
+    },
+    "tests/lcb.jsonl.gz": {
+      "records": 175,
+      "sha256": "2b2d3782e35c96524130d1bc4246ff296156eba929c8a40d5ee23ae70d670876",
+      "bytes": 101512115,
+      "note": "体积大（私有测试 289M 字符），不入库；按 LCB_REVISION 的 test6.jsonl 可由本脚本重建，raw 文件 sha256 已固定"
+    }
+  },
+  "exclusions": {
+    "total": 1171,
+    "by_stage": {
+      "static_S2": 1090,
+      "static_S3": 1,
+      "static_S4": 1,
+      "replay": 79
+    },
+    "by_reason": {
+      "kind_out_of_scope": 134,
+      "fewer_than_3_pairs": 684,
+      "distinct_inputs_lt_3": 1,
+      "solutions_invalid_json": 272,
+      "starter_signature_mismatch": 1,
+      "no_reference_passed": 50,
+      "io_exceeds_cap": 29
+    }
+  },
+  "tests_version": "apps-v4-20270101"
+}

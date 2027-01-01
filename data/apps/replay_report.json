@@ -1,0 +1,134 @@
+{
+  "generated_at": "2027-01-01T15:47:21",
+  "train": {
+    "total_recorded": 1923,
+    "by_status": {
+      "accepted": 1915,
+      "rejected": 8
+    },
+    "by_reason": {
+      "no_reference_passed:exception": 7,
+      "no_reference_passed:memory_limit_exceeded": 1
+    },
+    "accepted_by_kind": {
+      "function": 1915
+    },
+    "accepted_by_mode": {
+      "strip_quotes": 1908,
+      "strip_quotes_dict_int": 7
+    },
+    "rejected_ids": [
+      2803,
+      2907,
+      2960,
+      3147,
+      3687,
+      3815,
+      4012,
+      4998
+    ]
+  },
+  "test": {
+    "total_recorded": 624,
+    "by_status": {
+      "accepted": 553,
+      "rejected": 71
+    },
+    "by_reason": {
+      "no_reference_passed:wrong_answer": 28,
+      "no_reference_passed:syntax_error": 7,
+      "no_reference_passed:timeout": 4,
+      "io_exceeds_cap": 29,
+      "no_reference_passed:exception": 3
+    },
+    "accepted_by_kind": {
+      "stdin": 549,
+      "function": 4
+    },
+    "accepted_by_mode": {
+      "stdin": 549,
+      "strip_quotes": 4
+    },
+    "rejected_ids": [
+      4000,
+      4007,
+      4019,
+      4038,
+      4040,
+      4043,
+      4033,
+      4050,
+      4012,
+      4063,
+      4068,
+      4028,
+      4078,
+      4080,
+      4100,
+      4101,
+      4108,
+      4119,
+      4120,
+      4125,
+      4131,
+      4132,
+      4140,
+      4146,
+      4153,
+      4154,
+      4158,
+      4169,
+      4170,
+      4149,
+      4178,
+      4181,
+      4196,
+      4197,
+      4199,
+      4208,
+      4209,
+      4161,
+      4223,
+      4224,
+      4238,
+      4251,
+      4250,
+      4248,
+      4265,
+      4273,
+      4278,
+      4280,
+      4282,
+      4291,
+      4287,
+      4301,
+      4303,
+      4322,
+      4361,
+      4374,
+      4377,
+      4378,
+      4379,
+      4411,
+      4415,
+      4429,
+      4433,
+      4447,
+      4457,
+      4479,
+      4480,
+      4520,
+      4593,
+      4750,
+      4752
+    ]
+  },
+  "protocol": "参考解在一次性 Docker 容器里连跑两遍；两遍都 passed 才入选；function 参数编码依次尝试 strip_quotes → json_str → direct，最多 --max-sols=3 份参考解",
+  "versions": {
+    "exec_timeout_s_function": 6.0,
+    "exec_timeout_s_stdin": 10.0,
+    "memory_limit": "256m",
+    "cp_us": "1",
+    "network": "none"
+  }
+}

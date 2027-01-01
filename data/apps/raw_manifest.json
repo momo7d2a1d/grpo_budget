@@ -1,0 +1,39 @@
+{
+  "generated_at": "2027-01-01T15:45:11",
+  "dataset": "codeparrot/apps",
+  "hf_revision_sha": "21e74ddf8de1a21436da12e3e653065c5213e9d1",
+  "license": "MIT (APPS dataset card)",
+  "paper": "https://arxiv.org/abs/2105.09938",
+  "homepage": "https://github.com/hendrycks/apps",
+  "retrieved_at": "2027-01-01",
+  "raw_files": {
+    "train": {
+      "file": "train.jsonl",
+      "bytes": 107101272,
+      "rows": 5000,
+      "difficulty": {
+        "interview": 2000,
+        "competition": 361,
+        "introductory": 2639
+      },
+      "sha256": "45e82ef22ed8e7c0c04d881a21b923e9dd233157896b0b8d5b3493e887499cae",
+      "source_url": "https://huggingface.co/datasets/codeparrot/apps/resolve/main/train.jsonl",
+      "sha256_matches_pin": true
+    },
+    "test": {
+      "file": "test.jsonl",
+      "bytes": 1292436853,
+      "rows": 5000,
+      "difficulty": {
+        "interview": 3000,
+        "competition": 1000,
+        "introductory": 1000
+      },
+      "sha256": "5b003a65ac40feb47dd5eaec267a767a6fc435bdcfa68ff715fe869f948e760c",
+      "source_url": "https://huggingface.co/datasets/codeparrot/apps/resolve/main/test.jsonl",
+      "sha256_matches_pin": true
+    }
+  },
+  "raw_note": "原始 jsonl 体积大（train 107MB / test 1.29GB），不入库；按 sha256 固定，可用 source_url 重新下载（huggingface.co 需走 IPv4）。",
+  "screening_script": "scripts/prepare_apps_v4.py"
+}

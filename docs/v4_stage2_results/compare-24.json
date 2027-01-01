@@ -1,0 +1,106 @@
+{
+  "common_tasks": 24,
+  "only_a_tasks": 0,
+  "only_b_tasks": 0,
+  "a": {
+    "classes": {
+      "all_fail": 18,
+      "mixed": 5,
+      "all_pass": 1
+    },
+    "samples_passed": 10,
+    "samples_total": 96,
+    "gen_plus_judge_minutes": 10.966,
+    "mixed_groups": 5,
+    "mixed_groups_per_minute": 0.4559
+  },
+  "b": {
+    "classes": {
+      "all_fail": 12,
+      "mixed": 10,
+      "all_pass": 2
+    },
+    "samples_passed": 25,
+    "samples_total": 96,
+    "gen_plus_judge_minutes": 17.718,
+    "mixed_groups": 10,
+    "mixed_groups_per_minute": 0.5644
+  },
+  "transitions": {
+    "all_fail_to_mixed": 7,
+    "mixed_to_all_pass": 0,
+    "all_fail_to_all_pass": 1,
+    "mixed_to_all_fail": 2,
+    "all_pass_to_mixed": 0,
+    "all_pass_to_all_fail": 0,
+    "all_fail_to_all_fail": 10,
+    "mixed_to_mixed": 3,
+    "all_pass_to_all_pass": 1,
+    "matrix": {
+      "all_fail": {
+        "all_fail": 10,
+        "mixed": 7,
+        "all_pass": 1
+      },
+      "mixed": {
+        "all_fail": 2,
+        "mixed": 3,
+        "all_pass": 0
+      },
+      "all_pass": {
+        "all_fail": 0,
+        "mixed": 0,
+        "all_pass": 1
+      }
+    }
+  },
+  "common_task_ids": [
+    "apps-tr-2809",
+    "apps-tr-2822",
+    "apps-tr-3132",
+    "apps-tr-3170",
+    "apps-tr-3453",
+    "apps-tr-3463",
+    "apps-tr-3636",
+    "apps-tr-3689",
+    "apps-tr-3883",
+    "apps-tr-3914",
+    "apps-tr-3976",
+    "apps-tr-3993",
+    "apps-tr-4022",
+    "apps-tr-4031",
+    "apps-tr-4160",
+    "apps-tr-4179",
+    "apps-tr-4225",
+    "apps-tr-4334",
+    "apps-tr-4392",
+    "apps-tr-4459",
+    "apps-tr-4491",
+    "apps-tr-4514",
+    "apps-tr-4737",
+    "apps-tr-4751"
+  ],
+  "a_meta": {
+    "label": "Qwen3.5-2B-subset24-tok384",
+    "model": "Qwen3.5-2B",
+    "load_sec": 3.2,
+    "validation": {
+      "passed": 36,
+      "n": 175,
+      "pass_rate": 0.2057,
+      "file": "runs/v4_stage2/Qwen3.5-2B-validation-greedy-tok384/summary.json"
+    }
+  },
+  "b_meta": {
+    "label": "Qwen3.5-4B-subset24-tok384",
+    "model": "Qwen3.5-4B",
+    "load_sec": 5.51,
+    "validation": {
+      "passed": 88,
+      "n": 175,
+      "pass_rate": 0.5029,
+      "file": "runs/v4_stage2/Qwen3.5-4B-validation-greedy-tok384/summary.json"
+    }
+  },
+  "decision_hint": "4B 验证成绩更高且每分钟混合组数不低于 2B：优先试 4B"
+}

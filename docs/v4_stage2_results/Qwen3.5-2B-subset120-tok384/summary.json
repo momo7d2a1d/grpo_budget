@@ -1,0 +1,43 @@
+{
+  "tasks_total": 120,
+  "tasks_complete": 120,
+  "tasks_incomplete": 0,
+  "samples_total": 480,
+  "samples_passed": 57,
+  "pass_rate": 0.1187,
+  "classes": {
+    "all_fail": 90,
+    "mixed": 27,
+    "all_pass": 3
+  },
+  "mixed_groups": 27,
+  "gen_seconds": 3690.04,
+  "judge_seconds": 282.31,
+  "gen_plus_judge_minutes": 66.206,
+  "mixed_groups_per_minute": 0.4078,
+  "truncated_samples": 86,
+  "truncation_rate": 0.1792,
+  "completion_tokens": 85164,
+  "gen_tokens_per_second": 23.08,
+  "error_hist": {
+    "wrong_answer": 192,
+    "exception": 105,
+    "syntax_error": 112,
+    "passed": 57,
+    "timeout": 9,
+    "memory_limit_exceeded": 2,
+    "missing_entry": 3
+  },
+  "load_sec": 3.84,
+  "peak_vram_gib": 4.48,
+  "label": "Qwen3.5-2B-subset120-tok384",
+  "model": "Qwen3.5-2B",
+  "subset": "120",
+  "seed": 20270101,
+  "max_new_tokens": 384,
+  "peak_vram_at_load_gib": 4.12,
+  "end_to_end_seconds": 3999.0,
+  "judge_seconds_source": "host_reply_elapsed_ms（--stdio）或本地容器 elapsed_ms",
+  "finished_at": "2027-01-01 19:10:28",
+  "wall_seconds_this_invocation": 3990.0
+}

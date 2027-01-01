@@ -21,3 +21,6 @@ runs/eval/
 # 凭据与本机环境文件
 .env
 *.pem
+
+# 4.0 第二阶段运行产物（含逐份生成文本）；汇总另存 docs/v4_stage2_results/
+runs/v4_stage2/

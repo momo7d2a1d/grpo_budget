@@ -1,0 +1,82 @@
+{
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "started_at": "2027-01-01 17:35:45",
+  "spec": {
+    "name": "Qwen3.5-4B",
+    "num_hidden_layers": 32,
+    "vocab_size": 248320,
+    "hidden_size": 2560,
+    "config_eos_token_id": 248044,
+    "shards": 2,
+    "tokenizer_len": 248077,
+    "tokenizer_eos_token_id": 248046,
+    "tokenizer_eos_token": "<|im_end|>",
+    "pad_token_id": 248044,
+    "pad_token": "<|endoftext|>",
+    "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B"
+  },
+  "weight_shards": 2,
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3090",
+    "free_gib": 23.3,
+    "total_gib": 23.56,
+    "torch": "2.8.0+cu128",
+    "cuda": "12.8"
+  },
+  "tokenizer": {
+    "len": 248077,
+    "vocab": 248077,
+    "max_id": 248076,
+    "eos_token": "<|im_end|>",
+    "eos_token_id": 248046,
+    "pad_token": "<|endoftext|>",
+    "pad_token_id": 248044,
+    "model_vocab_size": 248320
+  },
+  "chat_template": {
+    "chars": 180,
+    "prompt_tokens": 40,
+    "ok": true
+  },
+  "lora": {
+    "target_modules_config": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "in_proj_qkv",
+      "in_proj_z",
+      "in_proj_a",
+      "in_proj_b",
+      "out_proj"
+    ],
+    "matched_modules": 152,
+    "matched_examples": [
+      "model.language_model.layers.0.linear_attn.out_proj",
+      "model.language_model.layers.0.linear_attn.in_proj_qkv",
+      "model.language_model.layers.0.linear_attn.in_proj_z",
+      "model.language_model.layers.31.self_attn.v_proj",
+      "model.language_model.layers.31.self_attn.o_proj"
+    ],
+    "excluded_non_text_matches": [],
+    "lora_module_count": 1368,
+    "trainable_params": 7188480,
+    "total_params": 4546454016,
+    "trainable_ratio": 0.001581,
+    "frozen_visual_params": 333514240,
+    "frozen_mtp_params": 0,
+    "gradient_checkpointing": true,
+    "dtype": "bfloat16",
+    "device": "cuda"
+  },
+  "save_reload": {
+    "adapter_files": 3,
+    "lora_tensors": 304,
+    "weights_equal": true,
+    "max_logit_abs_diff": 0.0,
+    "argmax_equal": true,
+    "greedy_new_tokens": 8
+  },
+  "elapsed_s": 21.6,
+  "ok": true
+}

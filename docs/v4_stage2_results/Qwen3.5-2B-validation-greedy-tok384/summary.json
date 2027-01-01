@@ -1,0 +1,25 @@
+{
+  "n": 175,
+  "passed": 36,
+  "pass_rate": 0.2057,
+  "error_hist": {
+    "exception": 13,
+    "wrong_answer": 102,
+    "passed": 36,
+    "syntax_error": 24
+  },
+  "truncation_rate": 0.16,
+  "completion_tokens": 23624,
+  "gen_seconds": 284.45,
+  "judge_seconds": 82.57,
+  "combined_minutes": 6.117,
+  "load_sec": 4.28,
+  "peak_vram_gib": 5.87,
+  "label": "Qwen3.5-2B-validation-greedy-tok384",
+  "model": "Qwen3.5-2B",
+  "max_new_tokens": 384,
+  "peak_vram_at_load_gib": 4.12,
+  "end_to_end_seconds": 392.2,
+  "judge_seconds_source": "host_reply_elapsed_ms（--stdio）或本地容器 elapsed_ms",
+  "finished_at": "2027-01-01 17:34:10"
+}

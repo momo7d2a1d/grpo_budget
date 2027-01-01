@@ -1,0 +1,17 @@
+{
+  "stage": "v4-stage2-validation-greedy",
+  "label": "Qwen3.5-4B-validation-greedy-tok384",
+  "model": "Qwen3.5-4B",
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "split": "validation",
+  "n": 175,
+  "max_new_tokens": 384,
+  "seed": 20270101,
+  "batch_size": 8,
+  "temperature": 0.0,
+  "load_sec": 4.95,
+  "peak_vram_at_load_gib": 8.55,
+  "eos_token_id": 248046,
+  "pad_token_id": 248044,
+  "started_at": "2027-01-01 17:54:35"
+}

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T16:35:45",
+  "generated_at": "2027-01-01T16:55:30",
   "pipeline": "4.0 第一阶段（本地准备）",
   "static_report_ref": "static_report.json",
   "raw_manifest_ref": "raw_manifest.json",
@@ -103,7 +103,7 @@
       }
     },
     "reserve": {
-      "n": 540,
+      "n": 374,
       "note": "训练预备池（未冻结文件，可后续补采样）"
     },
     "test": {
@@ -115,6 +115,13 @@
         "leetcode.com": 3
       }
     },
+    "test_func": {
+      "n": 150,
+      "note": "从 reserve 按题族整族锁定的函数题预留测试（未用于调参），与 test 400 分开报告",
+      "platform": {
+        "codewars.com": 150
+      }
+    },
     "lcb": {
       "n": 175,
       "target": "100–200",
@@ -124,23 +131,23 @@
   "files": {
     "prompts/train.jsonl": {
       "records": 1200,
-      "sha256": "849daa7e71208ba5ebd8b2d047a59ac0521365d200c30c97e8696740606fea45",
-      "bytes": 1322447
+      "sha256": "9a9510812bfa65b6932af27584ceb603442d6200605171d779f8d2a9573601ef",
+      "bytes": 1332411
     },
     "tests/train.jsonl": {
       "records": 1200,
-      "sha256": "853e23d47eafaa01f9f9cf66334ce4d61f424920c5456b6eac8139f4048fc63c",
-      "bytes": 1870711
+      "sha256": "f48353010a5fa7f6cfd2cc4554c2f106496372bc13e31783134045f9f89f56b2",
+      "bytes": 1869783
     },
     "prompts/validation.jsonl": {
       "records": 175,
-      "sha256": "a554adcae6e01049c19372c8032e94f2eef7c2b7f64139a9e3f2bb758baa7be6",
-      "bytes": 176113
+      "sha256": "a4a5ef2721874ca8ce6846f20d89f3de1bd2a75bd478bd258efd136cd3ea2490",
+      "bytes": 181569
     },
     "tests/validation.jsonl": {
       "records": 175,
-      "sha256": "b0c937fee3f8b0b8a55358ca82ef5b6078d270ae4ae3ec671a352112c4e8a5c9",
-      "bytes": 128229
+      "sha256": "0361952eaaf5d296a684d864153599c705b9ba92ee5c5fa0eb7c51baa8a03291",
+      "bytes": 110374
     },
     "prompts/test.jsonl": {
       "records": 400,
@@ -149,8 +156,18 @@
     },
     "tests/test.jsonl": {
       "records": 400,
-      "sha256": "4bd11427b06b6e7568a5b061a929b710127734e6b4d04d5c5ffa589173a8d39c",
-      "bytes": 920069
+      "sha256": "99daeddb9170070155b430f98ef851ba0cd05ac1887b128b8a0b20f5bf901907",
+      "bytes": 920469
+    },
+    "prompts/test_func.jsonl": {
+      "records": 150,
+      "sha256": "7ea1b480efc217a37cdf227a7a9e4760d83a0d384bfb6c162884ca62d1fd1905",
+      "bytes": 169685
+    },
+    "tests/test_func.jsonl": {
+      "records": 150,
+      "sha256": "d88cedafd15fe30b80f1c9c91b47737439e1094a9942acfead057d2779e9bf94",
+      "bytes": 111551
     },
     "prompts/lcb.jsonl": {
       "records": 175,
@@ -159,18 +176,19 @@
     },
     "tests/lcb.jsonl.gz": {
       "records": 175,
-      "sha256": "b4416178d6706edda162cfdfb266ca24a0f7fced6beb3a83eddc7bfafc75d39f",
+      "sha256": "d2e381d3616026b6ad417839c7a2b8b0a4369ca50d41975e0c99ff577f8fd1cb",
       "bytes": 101512115,
       "note": "体积大（私有测试 289M 字符），不入库；按 LCB_REVISION 的 test6.jsonl 可由本脚本重建，raw 文件 sha256 已固定"
     }
   },
   "exclusions": {
-    "total": 1171,
+    "total": 1187,
     "by_stage": {
       "static_S2": 1090,
       "static_S3": 1,
       "static_S4": 1,
-      "replay": 79
+      "replay": 79,
+      "quality": 16
     },
     "by_reason": {
       "kind_out_of_scope": 134,
@@ -179,8 +197,9 @@
       "solutions_invalid_json": 272,
       "starter_signature_mismatch": 1,
       "no_reference_passed": 50,
-      "io_exceeds_cap": 29
+      "io_exceeds_cap": 29,
+      "constant_expected_outputs": 16
     }
   },
-  "tests_version": "apps-v4-20270101"
+  "tests_version": "apps-v4-20270101b"
 }

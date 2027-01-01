@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import sys
 if hasattr(sys, "set_int_max_str_digits"):
-    sys.set_int_max_str_digits(0)  # 与判题容器一致：允许超大整数与字符串互转
+    sys.set_int_max_str_digits(200000)  # 有限上限 = budget.int_limits.MAX_INT_DIGITS（已知最大 56,130 位）
 
 import argparse
 import base64
@@ -54,6 +54,7 @@ NEAR_PAIR_RATIO = 1.25
 VAL_TARGET = 175          # 文档计划 150–200
 TRAIN_MAX = 1200          # 文档计划 800–1,200
 TEST_TARGET = 400         # 文档计划 300–500
+TEST_FUNC_TARGET = 150    # 从 reserve 按题族锁定的函数题预留测试（与 test 400 分开报告）
 TEST_IO_CAP_CHARS = 1_000_000
 
 LCB_REPO = "livecodebench/code_generation_lite"
@@ -63,7 +64,7 @@ LCB_SHA256 = "bb4c364f71921c4495a6ad15abe1a927350b720009f4933e2e71f8af0f6fd1f5"
 LCB_VERSION = "release_v6"
 LCB_GRADING = "private_test_cases"
 
-TESTS_VERSION = "apps-v4-20270101"
+TESTS_VERSION = "apps-v4-20270101b"
 
 
 # ---------------------------------------------------------------------------
@@ -454,6 +455,29 @@ def main():
     train_acc = {i for i, r in rep_train.items() if r["status"] == "accepted"}
     test_acc = {i for i, r in rep_test.items() if r["status"] == "accepted"}
 
+    # ---- 质量过滤：全部用例期望值相同的题（恒定输出即可刷分，隔离） ----
+    def _constant_expected(c) -> bool:
+        vals = {json.dumps(o, sort_keys=True, ensure_ascii=False) for o in c["outputs"]}
+        return len(vals) <= 1
+
+    def quality_filter(cand_map, acc_ids, split_name):
+        kept = set()
+        for rid in sorted(acc_ids):
+            c = cand_map[rid]
+            if _constant_expected(c):
+                exp = json.dumps(c["outputs"][0], sort_keys=True, ensure_ascii=False)[:60]
+                exclusions.append({
+                    "source": "apps", "split": split_name, "id": rid, "kind": c["kind"],
+                    "stage": "quality", "reason": "constant_expected_outputs",
+                    "detail": f"n_cases={len(c['outputs'])} expected={exp}"[:200],
+                })
+            else:
+                kept.add(rid)
+        return kept
+
+    train_acc = quality_filter(cand_train, train_acc, "train")
+    test_acc = quality_filter(cand_test, test_acc, "test")
+
     # ---- 测试集资源上限 ----
     test_pool = []
     for rid in sorted(test_acc):
@@ -538,6 +562,21 @@ def main():
         train_ids = train_remaining
         reserve_ids = []
 
+    # ---- 函数题预留测试：从 reserve 按题族整族锁定（与 400 题主测试分开报告） ----
+    rng4 = random.Random(SPLIT_SEED + 3)
+    reserve_units = [u for u in remaining_units if set(u) <= set(reserve_ids)]
+    covered = set().union(*reserve_units) if reserve_units else set()
+    if covered != set(reserve_ids):
+        raise RuntimeError("reserve 题族不完整，检查 train/reserve 分配")
+    shuffled_tf = list(reserve_units)
+    rng4.shuffle(shuffled_tf)
+    test_func_ids: list[int] = []
+    for u in shuffled_tf:
+        if len(test_func_ids) + len(u) <= TEST_FUNC_TARGET:
+            test_func_ids.extend(u)
+    test_func_ids = sorted(test_func_ids)
+    reserve_ids = sorted(set(reserve_ids) - set(test_func_ids))
+
     # ---- APPS 测试抽样（按平台分层） ----
     by_platform: dict[str, list[int]] = defaultdict(list)
     for c in test_pool:
@@ -601,6 +640,7 @@ def main():
         "train": (train_ids, "tr", rep_train),
         "validation": (validation, "va", rep_train),
         "test": (test_ids, "te", rep_test),
+        "test_func": (test_func_ids, "tf", rep_train),
     }
     file_info = {}
     split_ids_out = {}
@@ -732,6 +772,9 @@ def main():
             "reserve": {"n": len(reserve_ids), "note": "训练预备池（未冻结文件，可后续补采样）"},
             "test": {"n": len(test_ids), "target": "300–500",
                      "platform": dist_apps(test_ids, cand_test, lambda c: platform_of[c["apps_id"]])},
+            "test_func": {"n": len(test_func_ids),
+                          "note": "从 reserve 按题族整族锁定的函数题预留测试（未用于调参），与 test 400 分开报告",
+                          "platform": {"codewars.com": len(test_func_ids)}},
             "lcb": {"n": len(lcb), "target": "100–200", "version": LCB_VERSION},
         },
         "files": file_info,
@@ -746,7 +789,7 @@ def main():
     print(f"[finalize] train_acc={len(train_acc)} test_acc={len(test_acc)} "
           f"train_removed_cross_dup={len(train_removals)} test_pool={len(test_pool)}")
     print(f"[finalize] 划分：train={len(train_ids)} validation={len(validation)} "
-          f"reserve={len(reserve_ids)} test={len(test_ids)} lcb={len(lcb)}")
+          f"reserve={len(reserve_ids)} test={len(test_ids)} test_func={len(test_func_ids)} lcb={len(lcb)}")
     print(f"[finalize] 题族 {len(families)}，排除 {len(exclusions)} 条")
     for k, v in file_info.items():
         print(f"[finalize] {k}: {v['records']} 条 {v['bytes']} 字节")

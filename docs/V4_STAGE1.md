@@ -171,3 +171,50 @@ python scripts/preflight_model_v4.py --model-dir /root/autodl-tmp/models/Qwen3.5
 - 报告：`docs/项目二_GRPO_4.0_预备工作报告.docx`（桌面副本同名），生成脚本
   `scripts/build_v4_prep_report_docx.py`（数字现场从 data/apps 产物读取并断言）。
 - 本地测试最终 **249 passed + 3 skipped**（新增 4.0 相关 34 项）。
+
+## 11. 上机前复核修复（2027-01-01，对照《GRPO4.0_上机前复核记录》）
+
+复核记录在 `_scratch/review_preparation_0101/GRPO4.0_上机前复核记录.md`（对应提交 dc8ec30）。逐条处理：
+
+1. **模型配置与分词器共用同一套校验值（阻塞）→ 已修**
+   - 实测真实分词器（官方 2B/4B 文件）：len 248,077、最大 id 248,076、eos `<|im_end|>`=248,046、pad `<|endoftext|>`=248,044；
+     模型配置 vocab_size=248,320（容量）、config eos_token_id=248,044。
+   - `model_spec.py` 分开校验：`identify_model` 管模型配置；`verify_tokenizer(tok, spec)` 查词表大小/最大 id 不超容量、
+     `<|im_end|>`↔EOS、`<|endoftext|>`↔模型配置 eos 映射；`verify_chat_template(tok, spec)` 查关闭思考可渲染、token 不越界、
+     提示尾不是 EOS。`preflight_model_v4.py`、`stage2_apps_v4.py`、`e1.py` 预检共用。
+   - 回归：Transformers 5.3.0（anaconda + 复核留下的 tf530 依赖路径）真实 2B/4B AutoTokenizer 均通过；
+     `tokenizers` 离线文件视图测试（`tests/test_model_spec.py`，缺库时跳过）；错配/越界/映射不符均被拒绝。
+2. **SSH 判题桥读取冻结测试中止（阻塞）→ 已修**
+   - 已知最大整数 56,130 位（apps-tr-3028 期望输出 9,131 位、另一处 56,130 位）。新增 `budget/int_limits.py`：
+     `MAX_INT_DIGITS = 200_000`（有限上限，保留 DoS 保护）；`apps_judge` 导入即生效（`ssh_judge`/`remote_v3` 入口同上），
+     所有脚本与容器 runner 统一改为该有限值（不再用 0 关闭限制）。
+   - 默认环境冷启动：`from budget.apps_judge import approved_apps_tests; print(len(...))` → **1,923 个不同指纹**
+     （train+validation+test+test_func 共 1,925 条记录；其中 train 两对测试完全同构：3357/4188 find_dup、3710/4202
+     ulam_sequence，指纹相同判题等价）。修复前该命令在 4300 位限制下抛 ValueError。
+   - 真实本地入口冷启动（`ssh_judge.serve` + stdio 客户端 + 本机 Docker）：train `apps-tr-2651` 与 validation
+     `apps-va-2845` 参考解 passed、错误代码 failed/missing_entry，SERVE_RC=0。真实 SSH 网络待新实例验证。
+3. **恒定期望输出题（训练/评测前）→ 已隔离并重冻结**
+   - Docker 复现：`apps-tr-3027 is_solved` 恒定返回 False → passed、True → failed（用例期望全 False）。
+   - `finalize_apps_v4.py` 加质量过滤：16 道全部用例期望值相同的题（旧冻结 11 train + 2 validation + 3 reserve）
+     写入排除表（stage=quality, reason=constant_expected_outputs）并从池中移除；重抽划分：
+     **train 1200 / validation 175 / test_func 150 / reserve 374 / test 400 / lcb 175**；
+     `tests_version` 升为 **apps-v4-20270101b**；plan 与 50 题抽查随之重生成并复核（新抽 44 题逐题看过）。
+4. **标准输出整数被近似判对（训练/评测前）→ 已修**
+   - `sandbox_runner._stdout_match`：期望 token 是整数字面量时必须逐字符精确（1000000 ≠ 1000001；期望 5 不认 5.0），
+     仅期望 token 为浮点字面量时才用 isclose(1e-6)。回归单测覆盖。
+5. **测试集全是 stdin、建议预留函数测试（训练/评测前）→ 已加 test_func**
+   - 从 reserve 按题族整族锁定 150 题（seed 20270101+3），冻结 `prompts/test_func.jsonl` / `tests/test_func.jsonl`
+     （前缀 `apps-tf-`），单独写进 manifest / splits / 判题白名单 / verify，与 400 题主测试分开报告。
+6. **峰值显存与耗时口径（训练/评测前）→ 已修**
+   - `stage2_apps_v4.py` 的 summary 新增：`peak_vram_gib`（整段运行到生成结束的峰值，`torch.cuda.max_memory_allocated()`
+     在结束时读取）、`peak_vram_at_load_gib`、`end_to_end_seconds`（本次调用墙钟）、`judge_seconds_source`
+     （--stdio 为本机回传 elapsed_ms，本地为容器计时）；生成/判题时间分项保留。
+7. **trainer.py 仍指 MBPP、缺 APPS 真实训练冒烟 → 未处理（正式训练前门禁）**
+   - 本次未改 trainer.py；24 题推理测速不受阻；正式 GRPO 训练前需用小批 APPS 题跑通 生成→判题→参数更新→保存→重载。
+8. **报告勘误 → 已改**
+   - 静态排除 957 → **1,092**（S2 1,090 + S3 1 + S4 1）；+ 回放 79 + 质量隔离 16 = 排除表 1,187 条。
+   - 测试规模口径：4.0 相关测试函数 39 个 / pytest 采集 44 项（模型规格 5 个函数参数化出 10 项）。
+   - `spot_check_50.jsonl` 每条加 `review_checks`（distinct_expected、signature_matches_entry、first_case_parses、
+     回放依据）与复核备注；报告补 PowerShell 与 Bash 两种命令、提交号动态列出。
+   - 回放容器运行次数：train 按题号保留末次 4,022 次（含全部重试 4,341 次）、test 1,290 次。
+- 当前自检：`verify_v4_stage1.py` **98 项通过**；pytest **253 passed + 4 skipped**（加 tf530 依赖路径 254 passed + 3 skipped）。

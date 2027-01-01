@@ -126,3 +126,19 @@ def test_dict_int_keys_flag_restores_int_keys_in_container():
     assert res["status"] == "failed" and res["error_code"] == "wrong_answer"
     res = run_case({"code": code, "fn_name": "f", "cases": cases, "dict_int_keys": True})
     assert res["status"] == "passed", res
+
+
+def test_stdin_integer_output_requires_exact_match_float_still_tolerant():
+    # 复核修复：期望输出是整数时不能按浮点容差蒙混过关
+    res = _run_stdin("print(1000001)\n", [{"input": "", "output": "1000000"}])
+    assert res["status"] == "failed" and res["error_code"] == "wrong_answer"
+    res = _run_stdin("print(1000000)\n", [{"input": "", "output": "1000000"}])
+    assert res["status"] == "passed"
+    # 期望整数、实际打印小数形式 → 不算通过
+    res = _run_stdin("print('5.0')\n", [{"input": "", "output": "5"}])
+    assert res["status"] == "failed" and res["error_code"] == "wrong_answer"
+    # 期望是浮点字面量时仍保留容差
+    res = _run_stdin("print(0.3333333333)\n", [{"input": "", "output": "0.3333333"}])
+    assert res["status"] == "passed"
+    res = _run_stdin("print(0.3333333333)\n", [{"input": "", "output": "0.25"}])
+    assert res["status"] == "failed" and res["error_code"] == "wrong_answer"

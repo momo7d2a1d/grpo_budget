@@ -1161,14 +1161,6 @@
           "split": "train",
           "id": 3844,
           "url": "https://www.codewars.com/kata/571df7c31f95429529000092"
-        },
-        {
-          "key": "apps_tr-4159",
-          "pool": "apps_train",
-          "source": "apps",
-          "split": "train",
-          "id": 4159,
-          "url": "https://www.codewars.com/kata/570eb07e127ad107270005fe"
         }
       ],
       "pools": [
@@ -1183,21 +1175,9 @@
           "a": "apps_tr-3353",
           "b": "apps_tr-3844",
           "similarity": 0.776
-        },
-        {
-          "signal": "near_prompt_jaccard",
-          "a": "apps_tr-3353",
-          "b": "apps_tr-4159",
-          "similarity": 0.882
-        },
-        {
-          "signal": "near_prompt_jaccard",
-          "a": "apps_tr-3844",
-          "b": "apps_tr-4159",
-          "similarity": 0.75
         }
       ],
-      "review": "人工复核：apps_tr-3353~apps_tr-4159(0.882): 同系列 Nova polynomial 不同运算题（subtract vs multiply），不同题。其余为同系列/模板相似，不同题；同族仅用于划分隔离。"
+      "review": "自动比对：题面模板/同系列相似，未发现完全相同题；同族仅用于划分隔离。"
     },
     {
       "family_id": "fam-0015",

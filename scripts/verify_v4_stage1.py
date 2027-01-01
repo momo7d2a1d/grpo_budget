@@ -1,4 +1,4 @@
-"""4.0 预备工作一键核对：只读检查 data/apps 冻结产物与 manifest 是否自洽。
+"""4.0 预备工作一键核对（复核修订版）：只读检查 data/apps 冻结产物与 manifest 是否自洽。
 
 用法（仓库根目录）：
     PYTHONPATH=src .venv/Scripts/python.exe scripts/verify_v4_stage1.py
@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 
 if hasattr(sys, "set_int_max_str_digits"):
-    sys.set_int_max_str_digits(0)
+    sys.set_int_max_str_digits(200000)  # 有限上限 = budget.int_limits.MAX_INT_DIGITS（已知最大 56,130 位）
 
 import csv
 import hashlib
@@ -33,6 +33,14 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def distinct_expected(test_rec: dict) -> int:
+    vals = set()
+    for c in test_rec["cases"]:
+        v = c["expected"] if "expected" in c else c["output"]
+        vals.add(json.dumps(v, sort_keys=True, ensure_ascii=False))
+    return len(vals)
 
 
 def main() -> int:
@@ -71,18 +79,24 @@ def main() -> int:
     ok("manifest 回放数字与 replay_report 一致",
        manifest["replay"]["train"]["accepted"] == 1915 and manifest["replay"]["test"]["accepted"] == 553)
 
-    # 4) 逐题排除表
+    # 4) 逐题排除表（静态 1092 + 回放 79 + 质量隔离 16 = 1187）
     ex = list(csv.DictReader(open(APPS / "exclusions.csv", encoding="utf-8")))
-    ok("排除表共 1171 条", len(ex) == manifest["exclusions"]["total"] == 1171)
+    ok("排除表共 1187 条", len(ex) == manifest["exclusions"]["total"] == 1187)
     ok("排除表 by_stage 与 manifest 一致",
        dict(Counter(r["stage"] for r in ex)) == manifest["exclusions"]["by_stage"])
     ok("排除表 by_reason 与 manifest 一致",
        dict(Counter(r["reason"] for r in ex)) == manifest["exclusions"]["by_reason"])
-    ok("replay 排除数 = train8 + test71",
-       sum(1 for r in ex if r["stage"] == "replay") == 79)
+    ok("静态排除 1092 = 1090 + 1 + 1",
+       manifest["exclusions"]["by_stage"].get("static_S2") == 1090
+       and manifest["exclusions"]["by_stage"].get("static_S3") == 1
+       and manifest["exclusions"]["by_stage"].get("static_S4") == 1)
+    ok("回放排除 = train8 + test71 = 79", sum(1 for r in ex if r["stage"] == "replay") == 79)
+    ok("质量隔离 16 题全部是恒定期望输出",
+       manifest["exclusions"]["by_reason"].get("constant_expected_outputs") == 16
+       and sum(1 for r in ex if r["reason"] == "constant_expected_outputs") == 16)
 
     # 5) 冻结题面/测试文件
-    expect_n = {"train": 1200, "validation": 175, "test": 400}
+    expect_n = {"train": 1200, "validation": 175, "test": 400, "test_func": 150}
     allowed_prompt_keys = {"task_id", "apps_id", "kind", "prompt", "signature"}
     for sp, n in expect_n.items():
         prompts = jl(APPS / "prompts" / f"{sp}.jsonl")
@@ -93,7 +107,7 @@ def main() -> int:
            [p["task_id"] for p in prompts] == [t["task_id"] for t in tests])
         ok(f"{sp} prompts 字段白名单（无答案/测试泄漏）",
            all(set(p) == allowed_prompt_keys for p in prompts))
-        ok(f"{sp} tests_version 一致",
+        ok(f"{sp} tests_version 一致（{manifest['tests_version']}）",
            {t["tests_version"] for t in tests} == {manifest["tests_version"]})
         for t in tests:
             if t["kind"] == "function":
@@ -101,7 +115,7 @@ def main() -> int:
             else:
                 assert t["kind"] == "stdin" and t["cases"] and "input" in t["cases"][0] and "output" in t["cases"][0]
         ok(f"{sp} 测试记录结构合法", True)
-        # 文件哈希与 manifest 一致
+        ok(f"{sp} 无恒定期望输出题（期望值去重 >1）", all(distinct_expected(t) > 1 for t in tests))
         for rel in (f"prompts/{sp}.jsonl", f"tests/{sp}.jsonl"):
             info = manifest["files"][rel]
             p = APPS / rel
@@ -115,43 +129,44 @@ def main() -> int:
        sha256_file(APPS / "prompts" / "lcb.jsonl") == manifest["files"]["prompts/lcb.jsonl"]["sha256"])
 
     # 6) 划分题号集合
-    for key, n in (("train", 1200), ("validation", 175), ("test", 400), ("lcb", 175)):
+    for key, n in (("train", 1200), ("validation", 175), ("test", 400), ("test_func", 150), ("lcb", 175)):
         ok(f"splits.{key} 长度 {n}", len(splits[key]) == n)
     s_tr, s_va, s_te = set(splits["train"]), set(splits["validation"]), set(splits["test"])
-    ok("train/validation/test 两两不相交", not (s_tr & s_va) and not (s_tr & s_te) and not (s_va & s_te))
+    s_tf = set(splits["test_func"])
+    for a, b, name in ((s_tr, s_va, "train/validation"), (s_tr, s_te, "train/test"),
+                       (s_va, s_te, "validation/test"), (s_tr, s_tf, "train/test_func"),
+                       (s_va, s_tf, "validation/test_func"), (s_te, s_tf, "test/test_func")):
+        ok(f"{name} 不相交", not (a & b))
     reserve = {f"apps-rs-{i}" for i in splits["reserve_apps_ids"]}
-    ok("reserve 540 且与 train/validation 不相交",
-       len(reserve) == 540 and not (reserve & s_tr) and not (reserve & s_va))
+    ok("reserve 374 且与 train/validation/test_func 不相交",
+       len(reserve) == 374 and not (reserve & s_tr) and not (reserve & s_va) and not (reserve & s_tf))
     ok("splits.test 与 prompts/test.jsonl 一致",
        s_te == {p["task_id"] for p in jl(APPS / "prompts" / "test.jsonl")})
+    ok("splits.test_func 与 prompts/test_func.jsonl 一致",
+       s_tf == {p["task_id"] for p in jl(APPS / "prompts" / "test_func.jsonl")})
 
-    # 7) 题族：36 族全在单池、train 族不跨划分
+    # 7) 题族：36 族全在单池、apps_train 的题族不跨 train/validation/reserve/test_func
     fams = fam["families"]
     ok("题族 36 个", len(fams) == manifest["dedup"]["families"] == 36)
     ok("所有题族都只在单一池内（无跨池）", all(len(f["pools"]) == 1 for f in fams))
-    loc = {}
-    for t in splits["train"]:
-        loc[t] = "train"
-    for t in splits["validation"]:
-        loc[t] = "validation"
-    for i in splits["reserve_apps_ids"]:
-        loc[f"apps-rs-{i}"] = "reserve"
-    # apps_train 池成员的冻结 key：prompts 里用 apps-tr-/apps-va-；reserve 用 apps-rs-
+    reserve_num = set(splits["reserve_apps_ids"])
     for f in fams:
         train_members = [m for m in f["members"] if m["pool"] == "apps_train"]
         if not train_members:
             continue
-        prefixes = set()
+        locs = set()
         for m in train_members:
             if f"apps-tr-{m['id']}" in s_tr:
-                prefixes.add("train")
+                locs.add("train")
             elif f"apps-va-{m['id']}" in s_va:
-                prefixes.add("validation")
-            elif m["id"] in set(splits["reserve_apps_ids"]):
-                prefixes.add("reserve")
-        ok(f"题族 {f['family_id']} 不跨划分", len(prefixes) <= 1)
+                locs.add("validation")
+            elif f"apps-tf-{m['id']}" in s_tf:
+                locs.add("test_func")
+            elif m["id"] in reserve_num:
+                locs.add("reserve")
+        ok(f"题族 {f['family_id']} 不跨划分", len(locs) <= 1)
 
-    # 8) 第二阶段抽样计划
+    # 8) 第二阶段抽样计划：subset24 ⊂ subset120 ⊂ train；无恒定输出题
     ok("stage2 subset24=24, subset120=120",
        len(plan["subset24"]) == 24 and len(plan["subset120"]) == 120)
     ok("subset24 ⊂ subset120", set(plan["subset24"]) <= set(plan["subset120"]))
@@ -161,17 +176,26 @@ def main() -> int:
        and Counter(plan["strata"][t] for t in plan["subset120"]) == {"short": 40, "medium": 40, "long": 40})
     digest = hashlib.sha256(json.dumps([plan["subset24"], plan["subset120"]]).encode()).hexdigest()
     ok("plan_sha256 可复算", digest == plan["plan_sha256"])
+    train_tests = {t["task_id"]: t for t in jl(APPS / "tests" / "train.jsonl")}
+    ok("subset120 不含恒定期望输出题", all(distinct_expected(train_tests[t]) > 1 for t in plan["subset120"]))
+    ok("apps-tr-3027 已不在 train 与 plan",
+       "apps-tr-3027" not in s_tr and "apps-tr-3027" not in set(plan["subset120"]))
 
-    # 9) 50 题抽查记录
+    # 9) 50 题抽查记录（带逐题判断依据）
     spot = jl(APPS / "spot_check_50.jsonl")
     ok("抽查 50 条且全部 pass", len(spot) == 50 and all(r["verdict"] == "pass" for r in spot))
     ok("抽查 50 题都属于 train 划分", {r["task_id"] for r in spot} <= s_tr)
     ok("抽查分层 16/17/17",
        Counter(r["stratum"] for r in spot) == {"short": 16, "medium": 17, "long": 17})
+    ok("抽查每条带逐题证据字段且通过",
+       all(r["review_checks"]["signature_matches_entry"] and r["review_checks"]["first_case_parses"]
+           and r["review_checks"]["distinct_expected"] > 1 and r["review_checks"]["n_cases"] >= 3
+           for r in spot))
 
     print(f"V4 STAGE1 VERIFY PASSED：{len(checks)} 项检查全部通过")
-    print(f"  划分：train 1200 / validation 175 / reserve 540 / test 400 / lcb 175")
-    print(f"  回放：train 1915/1923、test 553/624；排除表 1171 条；题族 36 个（无跨池）")
+    print("  划分：train 1200 / validation 175 / reserve 374 / test 400 / test_func 150 / lcb 175")
+    print("  回放：train 1915/1923、test 553/624；排除表 1187 条（静态 1092 + 回放 79 + 质量隔离 16）；"
+          "题族 36 个（无跨池）")
     return 0
 
 

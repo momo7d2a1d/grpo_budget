@@ -261,3 +261,20 @@ def test_cmd_validate_offline_with_fakes(tmp_path, monkeypatch):
     sm = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     assert sm["n"] == 175 and sm["passed"] == 175 and sm["pass_rate"] == 1.0
     assert sm["gen_seconds"] == 5.0 and sm["judge_seconds"] == round(175 * 15.0 / 1000, 2)
+
+
+def test_approved_apps_tests_loads_under_default_int_limit_subprocess():
+    """复核回归：默认 4300 位整数限制下冷启动读取冻结测试白名单不能崩（旧 bug）。"""
+    import os
+    import subprocess
+
+    repo = Path(__file__).resolve().parents[1]
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONINTMAXSTRDIGITS"}
+    env["PYTHONPATH"] = "src"
+    code = "from budget.apps_judge import approved_apps_tests; print(len(approved_apps_tests()))"
+    proc = subprocess.run([sys.executable, "-c", code], cwd=str(repo), env=env,
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    # train 1200 + validation 175 + test 400 + test_func 150 = 1925 条记录；
+    # 其中 2 对 train 题测试完全同构 → 指纹去重后 1923 个不同指纹
+    assert int(proc.stdout.strip()) == 1923

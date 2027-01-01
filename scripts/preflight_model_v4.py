@@ -65,21 +65,18 @@ def main(argv=None):
     from peft import PeftModel
 
     tok = AutoTokenizer.from_pretrained(args.model_dir, local_files_only=True)
-    vocab_ok = len(tok) == spec["vocab_size"]
-    eos_ok = int(tok.eos_token_id) == spec["eos_token_id"]
-    report["tokenizer"] = {"len": len(tok), "vocab_ok": vocab_ok,
-                           "eos_token_id": int(tok.eos_token_id), "eos_ok": eos_ok}
-    if not vocab_ok or not eos_ok:
-        raise RuntimeError(f"分词器核验失败：{report['tokenizer']}")
+    tok_info = model_spec.verify_tokenizer(tok, spec)
+    chat_info = model_spec.verify_chat_template(tok, spec)
+    report["tokenizer"] = tok_info
     sample_prompt = build_prompt(
         "Write a function that returns the sum of two integers.", "def add(a, b):")
     chat_text = tok.apply_chat_template(
         [{"role": "user", "content": sample_prompt}], tokenize=False,
         add_generation_prompt=True, enable_thinking=False)
-    if not isinstance(chat_text, str) or not chat_text:
-        raise RuntimeError("聊天模板渲染失败")
-    report["chat_template"] = {"ok": True, "chars": len(chat_text)}
-    print(f"[preflight] 分词器 {len(tok)} 词、eos {tok.eos_token_id}、聊天模板 OK", flush=True)
+    report["chat_template"] = dict(chat_info, ok=True)
+    print(f"[preflight] 分词器 len={tok_info['len']} max_id={tok_info['max_id']} "
+          f"eos={tok_info['eos_token_id']}({tok_info['eos_token']}) "
+          f"pad={tok_info['pad_token_id']}({tok_info['pad_token']})、聊天模板 OK", flush=True)
 
     cfg = cfgmod.load_config(Path(args.config))
     tokenizer, model, lora_report = tr._build_policy(

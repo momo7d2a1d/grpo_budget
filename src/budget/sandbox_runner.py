@@ -232,19 +232,30 @@ def _run_cases(payload):
 # ---------------------------------------------------------------------------
 
 
+_INT_TOKEN_RE = re.compile(r"^[+-]?\d+$")
+
+
 def _stdout_match(got, expected):
+    """stdout 与期望输出比较：token 完全相同直接过；否则只有当「期望 token 不是整数
+    字面量」时才允许按浮点容差比较（整数输出必须逐字符精确，例如 1000000 ≠ 1000001）。"""
     a = got.split()
     b = expected.split()
     if a == b:
         return True
-    if len(a) == len(b):
+    if len(a) != len(b):
+        return False
+    for x, y in zip(a, b):
+        if x == y:
+            continue
+        if _INT_TOKEN_RE.match(y):
+            return False  # 期望是整数 token：必须精确相等
         try:
-            fa = [float(x) for x in a]
-            fb = [float(x) for x in b]
+            fx, fy = float(x), float(y)
         except ValueError:
             return False
-        return all(math.isclose(x, y, rel_tol=1e-6, abs_tol=1e-6) for x, y in zip(fa, fb))
-    return False
+        if not math.isclose(fx, fy, rel_tol=1e-6, abs_tol=1e-6):
+            return False
+    return True
 
 
 def _run_stdin_cases(payload):
@@ -296,7 +307,8 @@ def isolation_ready():
 
 def main():
     if hasattr(sys, "set_int_max_str_digits"):
-        sys.set_int_max_str_digits(0)  # 允许参考答案里的大整数转字符串（默认 4300 位会 ValueError）
+        # 有限上限（= 宿主 budget.int_limits.MAX_INT_DIGITS）：已知最大 56,130 位整数，默认 4300 位会 ValueError
+        sys.set_int_max_str_digits(200000)
     if not isolation_ready():
         print(json.dumps({"status": "infra_error", "detail": "isolation check failed"}))
         return

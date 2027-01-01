@@ -25,7 +25,7 @@ from __future__ import annotations
 import sys
 
 if hasattr(sys, "set_int_max_str_digits"):
-    sys.set_int_max_str_digits(0)
+    sys.set_int_max_str_digits(200000)  # 有限上限 = budget.int_limits.MAX_INT_DIGITS（已知最大 56,130 位）
 
 import argparse
 import hashlib
@@ -343,8 +343,8 @@ def _load_model_bundle(model_dir: str):
     torch.cuda.reset_peak_memory_stats()
     t0 = time.perf_counter()
     tok = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
-    if len(tok) != spec["vocab_size"] or int(tok.eos_token_id) != spec["eos_token_id"]:
-        raise RuntimeError(f"分词器核验失败：len={len(tok)} eos={tok.eos_token_id}")
+    tok_info = model_spec.verify_tokenizer(tok, spec)
+    chat_info = model_spec.verify_chat_template(tok, spec)
     model = _load_model(transformers, model_dir, torch.bfloat16)
     model.generation_config = transformers.GenerationConfig()
     model.to("cuda")
@@ -352,8 +352,22 @@ def _load_model_bundle(model_dir: str):
     torch.cuda.synchronize()
     load_sec = round(time.perf_counter() - t0, 2)
     peak = round(torch.cuda.max_memory_allocated() / 2**30, 2)
-    print(f"[stage2] 模型 {spec['name']}（{shards} 片）加载 {load_sec}s，峰值显存 {peak} GiB", flush=True)
+    print(f"[stage2] 模型 {spec['name']}（{shards} 片）加载 {load_sec}s，加载后峰值显存 {peak} GiB；"
+          f"分词器 len={tok_info['len']} eos={tok_info['eos_token_id']}({tok_info['eos_token']}) "
+          f"pad={tok_info['pad_token_id']}、聊天模板 {chat_info['prompt_tokens']} tokens", flush=True)
     return spec, tok, model, load_sec, peak
+
+
+def _cuda_peak_gib():
+    """整段运行（加载 + 生成 + 判题等待）以来的显存峰值；无 CUDA 时返回 None。"""
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return round(torch.cuda.max_memory_allocated() / 2**30, 2)
+    except Exception:  # noqa: BLE001
+        pass
+    return None
 
 
 def _render_chat(tok, rec: dict) -> str:
@@ -469,6 +483,7 @@ def _load_judge_records(tests: dict, task_id: str):
 def cmd_sample(args) -> int:
     from budget.apps_judge import load_apps_tests, load_prompts
 
+    t_cmd0 = time.perf_counter()
     judge = _judge_setup(args)
     if args.task_ids_file:
         ids = [str(x) for x in json.loads(Path(args.task_ids_file).read_text(encoding="utf-8"))]
@@ -496,7 +511,8 @@ def cmd_sample(args) -> int:
         "stage": "v4-stage2-sample", "label": label, "model": spec["name"], "model_dir": args.model_dir,
         "subset": subset_label, "task_ids": ids, "n_samples": args.n_samples, "seed": args.seed,
         "max_new_tokens": args.max_new_tokens, "temperature": 1.0, "top_p": 1.0, "top_k": 0,
-        "enable_thinking": False, "load_sec": load_sec, "peak_vram_gib": peak_vram,
+        "enable_thinking": False, "load_sec": load_sec, "peak_vram_at_load_gib": peak_vram,
+        "eos_token_id": eos_id,
         "started_at": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     cfg_path = run_dir / "config.json"
@@ -545,10 +561,15 @@ def cmd_sample(args) -> int:
 
     all_records = _read_jsonl(out_path)
     latest = dedup_records(all_records)
-    summary = summarize_sample_records(latest, load_sec=load_sec, peak_vram_gib=peak_vram,
+    final_peak = _cuda_peak_gib()
+    summary = summarize_sample_records(latest, load_sec=load_sec,
+                                       peak_vram_gib=(final_peak if final_peak is not None else peak_vram),
                                        n_samples=args.n_samples)
     summary.update({"label": label, "model": spec["name"], "subset": subset_label,
                     "seed": args.seed, "max_new_tokens": args.max_new_tokens,
+                    "peak_vram_at_load_gib": peak_vram,
+                    "end_to_end_seconds": round(time.perf_counter() - t_cmd0, 1),
+                    "judge_seconds_source": "host_reply_elapsed_ms（--stdio）或本地容器 elapsed_ms",
                     "finished_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "wall_seconds_this_invocation": round(time.perf_counter() - t_start, 1)})
     _write_json(run_dir / "summary.json", summary)
@@ -560,6 +581,7 @@ def cmd_sample(args) -> int:
 def cmd_validate(args) -> int:
     from budget.apps_judge import load_apps_tests, load_prompts
 
+    t_cmd0 = time.perf_counter()
     judge = _judge_setup(args)
     prompts = load_prompts("validation")
     tests = load_apps_tests("validation")
@@ -580,7 +602,8 @@ def cmd_validate(args) -> int:
         "stage": "v4-stage2-validation-greedy", "label": label, "model": spec["name"],
         "model_dir": args.model_dir, "split": "validation", "n": len(ids),
         "max_new_tokens": args.max_new_tokens, "seed": args.seed, "batch_size": args.batch_size,
-        "temperature": 0.0, "load_sec": load_sec, "peak_vram_gib": peak_vram,
+        "temperature": 0.0, "load_sec": load_sec, "peak_vram_at_load_gib": peak_vram,
+        "eos_token_id": eos_id, "pad_token_id": pad_id,
         "started_at": time.strftime("%Y-%m-%d %H:%M:%S"),
     })
     chat_texts = [_render_chat(tok, prompts[t]) for t in ids]
@@ -604,9 +627,14 @@ def cmd_validate(args) -> int:
     with open(out_path, "w", encoding="utf-8") as f:
         for r in records:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    final_peak = _cuda_peak_gib()
     summary = summarize_greedy_records(records, gen_seconds=gen_ms / 1000.0,
-                                       load_sec=load_sec, peak_vram_gib=peak_vram)
+                                       load_sec=load_sec,
+                                       peak_vram_gib=(final_peak if final_peak is not None else peak_vram))
     summary.update({"label": label, "model": spec["name"], "max_new_tokens": args.max_new_tokens,
+                    "peak_vram_at_load_gib": peak_vram,
+                    "end_to_end_seconds": round(time.perf_counter() - t_cmd0, 1),
+                    "judge_seconds_source": "host_reply_elapsed_ms（--stdio）或本地容器 elapsed_ms",
                     "finished_at": time.strftime("%Y-%m-%d %H:%M:%S")})
     _write_json(run_dir / "summary.json", summary)
     print(f"[stage2] 验证 {label}：通过 {summary['passed']}/{summary['n']} = {summary['pass_rate']:.1%}", flush=True)

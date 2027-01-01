@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import sys
 if hasattr(sys, "set_int_max_str_digits"):
-    sys.set_int_max_str_digits(0)  # 与判题容器一致：允许超大整数与字符串互转
+    sys.set_int_max_str_digits(200000)  # 有限上限 = budget.int_limits.MAX_INT_DIGITS（已知最大 56,130 位）
 
 import argparse
 import datetime as _dt

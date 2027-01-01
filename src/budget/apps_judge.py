@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from budget.data import DATA_DIR
+from budget.int_limits import limit_int_digits
 from budget.judge import REWARD_BY_STATUS, JudgeResult
 from budget.sandbox import (
     SANDBOX_IMAGE,
@@ -23,10 +24,13 @@ from budget.sandbox import (
     run_isolated_stdin,
 )
 
+# 冻结测试里有 9,131 / 56,130 位的大整数：导入本模块（含 ssh_judge、remote_v3 入口）即启用有限上限
+limit_int_digits()
+
 APPS_DIR = DATA_DIR / "apps"
 APPS_FUNCTION_TIMEOUT_S = 6.0
 APPS_STDIN_TIMEOUT_S = 10.0
-APPROVED_SPLITS = ("train", "validation", "test")
+APPROVED_SPLITS = ("train", "validation", "test", "test_func")
 
 
 def record_payload(record: dict[str, Any]) -> dict[str, Any]:

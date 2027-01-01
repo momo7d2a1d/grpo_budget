@@ -737,6 +737,7 @@ apps,train,2648,stdin,static_S2,kind_out_of_scope,kind=stdin
 apps,train,2649,stdin,static_S2,kind_out_of_scope,kind=stdin
 apps,train,2650,stdin,static_S2,kind_out_of_scope,kind=stdin
 apps,train,2659,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
+apps,train,2663,function,quality,constant_expected_outputs,n_cases=3 expected=[[]]
 apps,train,2666,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,2682,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,2693,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
@@ -766,15 +767,18 @@ apps,train,2960,function,replay,no_reference_passed,exception
 apps,train,2971,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3003,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3021,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
+apps,train,3027,function,quality,constant_expected_outputs,n_cases=3 expected=[false]
 apps,train,3033,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3051,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3067,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3070,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3081,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3084,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
+apps,train,3092,function,quality,constant_expected_outputs,n_cases=6 expected=[false]
 apps,train,3105,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3107,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3108,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
+apps,train,3113,function,quality,constant_expected_outputs,n_cases=6 expected=[[]]
 apps,train,3116,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3119,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3124,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
@@ -788,6 +792,7 @@ apps,train,3191,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3196,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3202,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3207,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
+apps,train,3232,function,quality,constant_expected_outputs,n_cases=4 expected=[0]
 apps,train,3233,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3235,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3239,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
@@ -805,12 +810,15 @@ apps,train,3354,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3361,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3364,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3370,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
+apps,train,3376,function,quality,constant_expected_outputs,n_cases=3 expected=[null]
+apps,train,3390,function,quality,constant_expected_outputs,n_cases=7 expected=[true]
 apps,train,3395,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3410,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3412,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3415,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3429,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3430,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
+apps,train,3462,function,quality,constant_expected_outputs,n_cases=5 expected=[true]
 apps,train,3490,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3494,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3496,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
@@ -824,6 +832,7 @@ apps,train,3550,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3555,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3557,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3559,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
+apps,train,3574,function,quality,constant_expected_outputs,"n_cases=3 expected=[""""]"
 apps,train,3577,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3586,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3609,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
@@ -837,6 +846,7 @@ apps,train,3687,function,replay,no_reference_passed,exception
 apps,train,3691,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3705,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3731,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
+apps,train,3734,function,quality,constant_expected_outputs,n_cases=6 expected=[false]
 apps,train,3738,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3745,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3751,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
@@ -855,6 +865,7 @@ apps,train,3866,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3890,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3938,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3947,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
+apps,train,3953,function,quality,constant_expected_outputs,n_cases=3 expected=[null]
 apps,train,3968,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,3977,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,3990,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
@@ -871,6 +882,7 @@ apps,train,4092,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4097,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4112,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4115,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
+apps,train,4159,function,quality,constant_expected_outputs,n_cases=3 expected=[[]]
 apps,train,4201,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4205,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4216,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
@@ -882,6 +894,7 @@ apps,train,4279,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4283,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4295,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4296,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
+apps,train,4302,function,quality,constant_expected_outputs,n_cases=3 expected=[true]
 apps,train,4303,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4320,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4337,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
@@ -893,11 +906,13 @@ apps,train,4370,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4385,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4410,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4415,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
+apps,train,4418,function,quality,constant_expected_outputs,"n_cases=5 expected=[""Non-linear sequence""]"
 apps,train,4425,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4428,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4446,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4451,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4463,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
+apps,train,4469,function,quality,constant_expected_outputs,n_cases=23 expected=[true]
 apps,train,4550,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4551,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4554,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
@@ -908,6 +923,7 @@ apps,train,4591,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4592,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
 apps,train,4601,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4646,function,static_S2,fewer_than_3_pairs,inputs=1 outputs=1
+apps,train,4647,function,quality,constant_expected_outputs,n_cases=4 expected=[[]]
 apps,train,4657,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4659,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2
 apps,train,4665,function,static_S2,fewer_than_3_pairs,inputs=2 outputs=2

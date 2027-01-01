@@ -145,8 +145,12 @@ def preflight(model_dir, judge):
 
     spec = identify_model(Path(model_dir))
     print(f"[check] 模型规格核验通过：{spec['name']}（文本 {spec['num_hidden_layers']} 层，"
-          f"词表 {spec['vocab_size']}，eos {spec['eos_token_id']}，{shards} 份权重文件）")
+          f"词表容量 {spec['vocab_size']}，config eos {spec['config_eos_token_id']}，{shards} 份权重文件）")
     tok = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
+    from budget.model_spec import verify_chat_template, verify_tokenizer
+
+    verify_tokenizer(tok, spec)
+    verify_chat_template(tok, spec)
     tasks = tr._load_task_inputs()
     tests, _ = tr.load_tests_index()
     if len(tasks) != 119 or tasks.keys() != tests.keys():

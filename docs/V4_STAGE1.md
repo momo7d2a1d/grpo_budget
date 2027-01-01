@@ -131,8 +131,29 @@ python scripts/preflight_model_v4.py --model-dir /root/autodl-tmp/models/Qwen3.5
 python scripts/preflight_model_v4.py --model-dir /root/autodl-tmp/models/Qwen3.5-4B --out preflight_4b.json
 ```
 
-## 9. 租卡前仍待准备（下一小步，本机可做）
+## 9. 第二阶段（推理与测速）脚本已就绪（2027-01-01 追加）
 
-- 第二阶段「推理与测速」的 APPS 采样/评测脚本（2B/4B，24/120 题分层固定抽样、每题 4 答 +
-  验证贪心、混合组统计、测速）尚未编写；24/120 题清单与抽样种子待定。
-- 预检脚本需在 GPU 上实跑（2B 目录云端已有；4B 需下载约 9.3GB）。
+- `data/apps/stage2_plan.json`：从冻结 APPS train（1,200 题）按题面字符长度三等分
+  （short/medium/long 各 400）分层固定抽样，seed 20270101：**subset24 = 每层 8 题（24 题）；
+  subset120 = 每层 40 题（120 题，含前 24）**，plan_sha256 `afe4b0b0…`。
+- `scripts/stage2_apps_v4.py`（2B/4B 通用，`--stdio` 经 SSH 把判题送本机 Docker）：
+  - `plan`：生成/复核抽样计划；
+  - `sample`：题面用与 MBPP 相同的三行指令模板（`Write a Python 3 function...` + 题意 +
+    签名），关闭思考，采样温度 1.0 / top-p 1 / top-k 0 / 重复惩罚 1 / max_new_tokens 384，
+    同题序同随机种子（`derive_seed(seed,"v4-stage2",task_id,slot)`），每题 4 份，逐份判题，
+    `samples.jsonl` 可断点续跑（`infra_error` 重跑、配置不一致报错），`summary.json` 给出
+    全错/混合/全对、混合组/分钟（生成+判题合计分钟）、截断率、错误分布、token/s、加载耗时、
+    峰值显存；
+  - `validate`：APPS validation 175 题贪心（批量 8、左填充）每题 1 答，出验证通过率；
+  - `compare --a <2B目录> --b <4B目录> [--val-a --val-b]`：只在两款模型都完成的同一批题上
+    比较混合组/速度，统计全错→混合、混合→全对等 3×3 转移与决策提示；
+  - `--task-ids-file` + `--max-new-tokens 768` 可做长度诊断（长短题分层样本或只复测截断题）。
+- 判题桥：`ssh_judge` 新增 `apps-v4` 协议（请求只带候选代码 + 冻结测试记录指纹，本机
+  以 `data/apps/tests/*.jsonl` 白名单核对后调 `AppsJudge`；回包带 `detail` 与判题耗时；
+  行上限提高到 2MB 以容纳最大 505KB 的 train 用例）。`scripts/remote_v3.py` 新增
+  `--script`（默认 `scripts/e1.py`；第二阶段传 `scripts/stage2_apps_v4.py`）。
+- 租卡后顺序：`preflight_model_v4.py`（2B、4B 各一次，4B 需先下载约 9.3GB）→
+  `remote_v3.py --script scripts/stage2_apps_v4.py sample --subset 24`（2B、4B）→
+  看实测速度决定是否 `--subset 120` + `validate` → `compare`。
+- 仍需 GPU 实跑验证：`preflight_model_v4.py`、`stage2_apps_v4.py sample/validate` 的
+  加载/生成路径只在离线假模型测试中走过（11 项单测），真机首跑需盯日志。

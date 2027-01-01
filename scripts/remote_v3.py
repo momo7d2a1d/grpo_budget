@@ -49,7 +49,7 @@ def build_remote_command(args: argparse.Namespace) -> str:
     remote_python = args.remote_python or f"{args.remote_dir}/.venv/bin/python"
     parts = [
         "cd", shlex.quote(args.remote_dir), "&&",
-        shlex.quote(remote_python), "-u", "scripts/e1.py", args.action, "--stdio",
+        shlex.quote(remote_python), "-u", shlex.quote(args.script), args.action, "--stdio",
         "--model-dir", shlex.quote(args.model_dir),
         *args.rest,
     ]
@@ -66,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--remote-dir", required=True, help="云端 V3 仓库目录")
     ap.add_argument("--remote-python", default=None, help="云端 Python，默认 <remote-dir>/.venv/bin/python")
     ap.add_argument("--model-dir", default="/root/autodl-tmp/models/Qwen3.5-2B", help="云端模型目录")
+    ap.add_argument("--script", default="scripts/e1.py",
+                    help="云端脚本（默认 scripts/e1.py；4.0 第二阶段用 scripts/stage2_apps_v4.py）")
     ap.add_argument("action", help="e1.py 动作（check/smoke/train/probe/eval）或 raw")
     ap.add_argument("rest", nargs=argparse.REMAINDER, help="传给 e1.py 的其余参数，或 raw 的远端命令")
     args = ap.parse_args(argv)

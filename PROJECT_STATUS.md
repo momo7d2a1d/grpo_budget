@@ -12,7 +12,7 @@
 - 冻结划分（seed 20270101，`data/apps/`）：**train 1,200 / validation 175 / reserve 540 / test 400（atcoder 233 / codeforces 164 / leetcode 3）/ lcb 175**；题面与测试分离（`prompts/*.jsonl` 无答案无测试；`tests/*.jsonl` 隐藏测试）；LCB 私有测试 101MB gz 不入库（`_scratch/apps_work/frozen/`，可按 manifest 重建）。
 - 模型预检：`src/budget/model_spec.py` 固定 2B（24 层/vocab 248320/hidden 2048/1 片）与 4B（32 层/248320/2560/2 片，约 9.3GB，ModelScope `Qwen/Qwen3.5-4B` 可取）规格；`scripts/preflight_model_v4.py` 保存/重载检查脚本就绪（待 GPU 实跑）。
 - 本地测试 **238 passed + 3 skipped**；新增 `scripts/{prepare,replay,finalize}_apps_v4.py`、`scripts/preflight_model_v4.py`、`tests/test_{sandbox_apps,model_spec,apps_v4}.py`。
-- 下一步（租卡前可先做）：写第二阶段 APPS 采样/测速脚本（2B/4B，24/120 题分层固定、4 答、混合组统计）；租卡后先跑 `preflight_model_v4.py` 两款模型。
+- 第二阶段脚本已就绪（2027-01-01 追加）：`data/apps/stage2_plan.json`（seed 20270101，按题面长度三层：24=每层8 / 120=每层40 含前24）+ `scripts/stage2_apps_v4.py`（`plan` / `sample` / `validate` / `compare`，2B/4B 通用，`--stdio` 经 `remote_v3.py --script` 走本机 Docker 判题）+ `ssh_judge` 新增 `apps-v4` 协议（冻结测试指纹白名单）；本地 249 passed + 3 skipped。租卡后顺序：`preflight_model_v4.py`（2B/4B，4B 先下载 9.3GB）→ `sample --subset 24` → 按速度决定 `--subset 120` + `validate` → `compare`。
 
 ## V3.0 验收补做：E7 覆盖消融、E8 同源去重扩展评测、曲线与成本（2026-12-31）
 

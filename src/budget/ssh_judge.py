@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 
+from budget.apps_judge import AppsJudge, approved_apps_tests, record_signature
 from budget.data import DATA_DIR
 from budget.eval import load_split
 from budget.judge import IsolatedJudge, JudgeResult, load_tests_index
@@ -16,7 +17,8 @@ from budget.run_store import signature
 from budget.sandbox import require_isolation
 
 PREFIX = "grpo-e1/1 "
-MAX_LINE = 131072
+MAX_LINE = 2_000_000
+APPS_PROTOCOL = "apps-v4"
 PROBE = ("def probe(): return 7", [], ["assert probe() == 7"])
 
 
@@ -36,6 +38,17 @@ def respond(line, allowed, judge):
     if len(line) > MAX_LINE or not line.startswith(PREFIX):
         raise ValueError("收到无效判题请求")
     request = json.loads(line[len(PREFIX):])
+    if isinstance(request, dict) and request.get("protocol") == APPS_PROTOCOL:
+        if (set(request) != {"protocol", "code", "tests"} or not isinstance(request["code"], str)
+                or request["tests"] not in allowed):
+            raise ValueError("仅允许本机已知的 APPS 冻结用例")
+        entry = allowed[request["tests"]]
+        if not isinstance(entry, dict):
+            raise ValueError("仅允许本机已知的 APPS 冻结用例")
+        result = judge.judge_apps(request["code"], entry)
+        return json.dumps(dict(status=result.status, error_code=result.error_code,
+                               detail=(result.detail or "")[:200],
+                               elapsed_ms=round(result.elapsed_ms, 1))) + "\n"
     if (set(request) != {"code", "tests"} or not isinstance(request["code"], str)
             or request["tests"] not in allowed):
         raise ValueError("仅允许本机已知的训练、验证和自检用例")
@@ -51,9 +64,8 @@ class StdioJudge:
     def __init__(self, reader, writer):
         self.reader, self.writer = reader, writer
 
-    def judge(self, code, test_imports, test_list):
+    def _send(self, payload):
         started = time.perf_counter()
-        payload = dict(code=code, tests=signature([test_imports, test_list]))
         line = PREFIX + json.dumps(payload) + "\n"
         if len(line) > MAX_LINE:
             raise ValueError("候选内容超出传输上限")
@@ -67,13 +79,36 @@ class StdioJudge:
         if status not in {"passed", "failed", "timeout", "infra_error"}:
             raise RuntimeError("无法识别的隔离判题状态")
         reward = None if status == "infra_error" else float(status == "passed")
-        return JudgeResult(status, reward, result["error_code"], (time.perf_counter() - started)*1000)
+        elapsed = float(result.get("elapsed_ms", (time.perf_counter() - started) * 1000))
+        return JudgeResult(status, reward, result.get("error_code"), elapsed, result.get("detail"))
+
+    def judge(self, code, test_imports, test_list):
+        return self._send(dict(code=code, tests=signature([test_imports, test_list])))
+
+    def judge_apps(self, code, record):
+        return self._send(dict(protocol=APPS_PROTOCOL, code=code, tests=record_signature(record)))
+
+
+class _DefaultJudge:
+    """本机守护端：MBPP 断言协议 + APPS 冻结记录协议（同一套一次性 Docker 容器）。"""
+
+    def __init__(self):
+        self._mbpp = IsolatedJudge()
+        self._apps = AppsJudge()
+
+    def judge(self, code, test_imports, test_list):
+        return self._mbpp.judge(code, test_imports, test_list)
+
+    def judge_apps(self, code, record):
+        return self._apps.judge_record(code, record)
 
 
 def serve(command):
     """本机发起 SSH 连接。传输中断即终止本次进程，已提交状态由训练账本恢复。"""
     require_isolation()
-    allowed, judge = approved_tests(), IsolatedJudge()
+    allowed = approved_tests()
+    allowed.update(approved_apps_tests())
+    judge = _DefaultJudge()
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8") as child:
         try:

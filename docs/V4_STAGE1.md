@@ -157,3 +157,17 @@ python scripts/preflight_model_v4.py --model-dir /root/autodl-tmp/models/Qwen3.5
   看实测速度决定是否 `--subset 120` + `validate` → `compare`。
 - 仍需 GPU 实跑验证：`preflight_model_v4.py`、`stage2_apps_v4.py sample/validate` 的
   加载/生成路径只在离线假模型测试中走过（11 项单测），真机首跑需盯日志。
+
+## 10. 自检、修正与报告（2027-01-01 追加）
+
+- **50 题分层抽查**（计划第 5 项检查）：`scripts/spot_check_apps_v4.py` 按题面长度三分层从冻结 train 1,200 题抽
+  16/17/17=50 题，逐题看过题意、签名与隐藏测试类型 → `data/apps/spot_check_50.jsonl`（50/50 pass，含 4 条特殊说明：
+  int→float 数值等价、含默认参数签名、int 键 dict 测试、空串/空矩阵边界）。
+- **一键核对**：`PYTHONPATH=src python scripts/verify_v4_stage1.py` 共 74 项断言（raw 哈希、静态步骤、回放计数、
+  排除表、prompt 字段白名单、文件 sha256、划分不相交、题族不跨划分、阶段二计划可复算、50 题抽查），全部通过。
+- **核对中修的 bug**：验证集抽样是题族原子的，但 train/reserve 抽样曾按个体打散（fam-0002 2719/2941 被拆到
+  train 与 reserve）。已改为剩余题族整族随机累积抽取（train=1,200 取整族后可能差 1–4 题，实际 1,200）并重跑
+  finalize / 抽样计划 / 50 题抽查；当前题族 100% 不跨 train/validation/reserve。
+- 报告：`docs/项目二_GRPO_4.0_预备工作报告.docx`（桌面副本同名），生成脚本
+  `scripts/build_v4_prep_report_docx.py`（数字现场从 data/apps 产物读取并断言）。
+- 本地测试最终 **249 passed + 3 skipped**（新增 4.0 相关 34 项）。

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T15:48:36",
+  "generated_at": "2027-01-01T16:35:45",
   "pipeline": "4.0 第一阶段（本地准备）",
   "static_report_ref": "static_report.json",
   "raw_manifest_ref": "raw_manifest.json",
@@ -124,13 +124,13 @@
   "files": {
     "prompts/train.jsonl": {
       "records": 1200,
-      "sha256": "e5ee99feae17ed8337a6ccced3ea6cc51611e24796c3e81a9b3bd26e49f3f806",
-      "bytes": 1304126
+      "sha256": "849daa7e71208ba5ebd8b2d047a59ac0521365d200c30c97e8696740606fea45",
+      "bytes": 1322447
     },
     "tests/train.jsonl": {
       "records": 1200,
-      "sha256": "eed375a32e00b6df2b8775eb331fd9e6ecf69ba10a8f91831e22f26a94e8275e",
-      "bytes": 1613723
+      "sha256": "853e23d47eafaa01f9f9cf66334ce4d61f424920c5456b6eac8139f4048fc63c",
+      "bytes": 1870711
     },
     "prompts/validation.jsonl": {
       "records": 175,
@@ -159,7 +159,7 @@
     },
     "tests/lcb.jsonl.gz": {
       "records": 175,
-      "sha256": "2b2d3782e35c96524130d1bc4246ff296156eba929c8a40d5ee23ae70d670876",
+      "sha256": "b4416178d6706edda162cfdfb266ca24a0f7fced6beb3a83eddc7bfafc75d39f",
       "bytes": 101512115,
       "note": "体积大（私有测试 289M 字符），不入库；按 LCB_REVISION 的 test6.jsonl 可由本脚本重建，raw 文件 sha256 已固定"
     }

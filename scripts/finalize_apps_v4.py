@@ -523,10 +523,17 @@ def main():
             validation.extend(u)
             val_set.update(u)
     train_remaining = sorted(set(train_pool) - val_set)
+    remaining_units = [u for u in units if not (set(u) & val_set)]
     if len(train_remaining) > TRAIN_MAX:
         rng2 = random.Random(SPLIT_SEED + 1)
-        train_ids = sorted(rng2.sample(train_remaining, TRAIN_MAX))
-        reserve_ids = sorted(set(train_remaining) - set(train_ids))
+        shuffled = list(remaining_units)
+        rng2.shuffle(shuffled)
+        train_sel: set[int] = set()
+        for u in shuffled:
+            if len(train_sel) + len(u) <= TRAIN_MAX:
+                train_sel.update(u)
+        train_ids = sorted(train_sel)
+        reserve_ids = sorted(set(train_remaining) - train_sel)
     else:
         train_ids = train_remaining
         reserve_ids = []

@@ -30,8 +30,8 @@ def build_ssh_command(args: argparse.Namespace, remote_command: str) -> list[str
         "ssh", "-T",
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=15",
-        "-o", "ServerAliveInterval=15",
-        "-o", "ServerAliveCountMax=3",
+        "-o", "ServerAliveInterval=10",
+        "-o", "ServerAliveCountMax=9",
     ]
     if args.known_hosts:
         cmd += ["-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={args.known_hosts}"]

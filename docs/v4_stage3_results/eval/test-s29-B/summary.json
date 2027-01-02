@@ -1,0 +1,26 @@
+{
+  "label": "test-s29-B",
+  "model": "Qwen3.5-4B",
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "adapter_dir": "/root/autodl-tmp/grpo_v4_0101/runs/v4_stage3/v4-s29-B/checkpoints/step-24/adapter",
+  "split": "test",
+  "n": 400,
+  "passed": 205,
+  "pass_rate": 0.5125,
+  "error_hist": {
+    "truncated": 126,
+    "wrong_answer": 58,
+    "passed": 205,
+    "exception": 9,
+    "timeout": 1,
+    "memory_limit_exceeded": 1
+  },
+  "truncation_rate": 0.315,
+  "gen_seconds": 1211.92,
+  "judge_seconds": 179.19,
+  "load_sec": 7.24,
+  "max_new_tokens": 384,
+  "peak_vram_gib": 11.35,
+  "end_to_end_seconds": 1405.4,
+  "finished_at": "2027-01-02 10:32:21"
+}

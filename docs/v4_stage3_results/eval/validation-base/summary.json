@@ -1,0 +1,25 @@
+{
+  "label": "validation-base",
+  "model": "Qwen3.5-4B",
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "adapter_dir": null,
+  "split": "validation",
+  "n": 175,
+  "passed": 88,
+  "pass_rate": 0.5029,
+  "error_hist": {
+    "passed": 88,
+    "wrong_answer": 53,
+    "truncated": 20,
+    "exception": 11,
+    "timeout": 3
+  },
+  "truncation_rate": 0.1143,
+  "gen_seconds": 380.6,
+  "judge_seconds": 102.46,
+  "load_sec": 4.27,
+  "max_new_tokens": 384,
+  "peak_vram_gib": 12.15,
+  "end_to_end_seconds": 491.4,
+  "finished_at": "2027-01-02 08:15:52"
+}

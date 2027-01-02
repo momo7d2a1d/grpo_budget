@@ -1,0 +1,26 @@
+{
+  "label": "test-s43-C",
+  "model": "Qwen3.5-4B",
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "adapter_dir": "/root/autodl-tmp/grpo_v4_0101/runs/v4_stage3/v4-s43-C/checkpoints/step-25/adapter",
+  "split": "test",
+  "n": 400,
+  "passed": 200,
+  "pass_rate": 0.5,
+  "error_hist": {
+    "truncated": 144,
+    "wrong_answer": 50,
+    "passed": 200,
+    "timeout": 1,
+    "memory_limit_exceeded": 1,
+    "exception": 4
+  },
+  "truncation_rate": 0.36,
+  "gen_seconds": 1252.66,
+  "judge_seconds": 164.74,
+  "load_sec": 5.97,
+  "max_new_tokens": 384,
+  "peak_vram_gib": 11.35,
+  "end_to_end_seconds": 1431.4,
+  "finished_at": "2027-01-02 12:08:33"
+}

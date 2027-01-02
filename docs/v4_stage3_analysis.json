@@ -1,0 +1,1404 @@
+{
+  "generated_at": "2027-01-02T17:26:14",
+  "bootstrap": {
+    "seed": 20261231,
+    "rounds": 50000,
+    "unit": "题族(近似题族，其余单题成族)，保留三个种子对应结果后对种子平均"
+  },
+  "splits": {
+    "validation": {
+      "split": "validation",
+      "n": 175,
+      "runs": {
+        "base": {
+          "passed": 88,
+          "n": 175,
+          "pass_rate": 0.5029
+        },
+        "s17-A": {
+          "passed": 88,
+          "n": 175,
+          "pass_rate": 0.5029
+        },
+        "s17-B": {
+          "passed": 90,
+          "n": 175,
+          "pass_rate": 0.5143
+        },
+        "s17-C": {
+          "passed": 88,
+          "n": 175,
+          "pass_rate": 0.5029
+        },
+        "s29-A": {
+          "passed": 84,
+          "n": 175,
+          "pass_rate": 0.48
+        },
+        "s29-B": {
+          "passed": 81,
+          "n": 175,
+          "pass_rate": 0.4629
+        },
+        "s29-C": {
+          "passed": 83,
+          "n": 175,
+          "pass_rate": 0.4743
+        },
+        "s43-A": {
+          "passed": 86,
+          "n": 175,
+          "pass_rate": 0.4914
+        },
+        "s43-B": {
+          "passed": 82,
+          "n": 175,
+          "pass_rate": 0.4686
+        },
+        "s43-C": {
+          "passed": 82,
+          "n": 175,
+          "pass_rate": 0.4686
+        }
+      },
+      "comparisons": {
+        "C-A": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 6,
+              "regressed": 6
+            },
+            "29": {
+              "diff_questions": -1,
+              "diff_pp": -0.57,
+              "repaired": 4,
+              "regressed": 5
+            },
+            "43": {
+              "diff_questions": -4,
+              "diff_pp": -2.29,
+              "repaired": 3,
+              "regressed": 7
+            }
+          },
+          "mean_diff_questions": -1.6667,
+          "mean_diff_pp": -0.952,
+          "range_questions": [
+            -4,
+            0
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0097,
+            "ci95": [
+              -0.0328,
+              0.0116
+            ]
+          }
+        },
+        "B-A": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 2,
+              "diff_pp": 1.14,
+              "repaired": 8,
+              "regressed": 6
+            },
+            "29": {
+              "diff_questions": -3,
+              "diff_pp": -1.71,
+              "repaired": 4,
+              "regressed": 7
+            },
+            "43": {
+              "diff_questions": -4,
+              "diff_pp": -2.29,
+              "repaired": 4,
+              "regressed": 8
+            }
+          },
+          "mean_diff_questions": -1.6667,
+          "mean_diff_pp": -0.952,
+          "range_questions": [
+            -4,
+            2
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0096,
+            "ci95": [
+              -0.0328,
+              0.0116
+            ]
+          }
+        },
+        "C-B": {
+          "per_seed": {
+            "17": {
+              "diff_questions": -2,
+              "diff_pp": -1.14,
+              "repaired": 5,
+              "regressed": 7
+            },
+            "29": {
+              "diff_questions": 2,
+              "diff_pp": 1.14,
+              "repaired": 4,
+              "regressed": 2
+            },
+            "43": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 3,
+              "regressed": 3
+            }
+          },
+          "mean_diff_questions": 0.0,
+          "mean_diff_pp": 0.0,
+          "range_questions": [
+            -2,
+            2
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0,
+            "ci95": [
+              -0.0193,
+              0.0212
+            ]
+          }
+        },
+        "A-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 11,
+              "regressed": 11
+            },
+            "29": {
+              "diff_questions": -4,
+              "diff_pp": -2.29,
+              "repaired": 5,
+              "regressed": 9
+            },
+            "43": {
+              "diff_questions": -2,
+              "diff_pp": -1.14,
+              "repaired": 3,
+              "regressed": 5
+            }
+          },
+          "mean_diff_questions": -2.0,
+          "mean_diff_pp": -1.143,
+          "range_questions": [
+            -4,
+            0
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0096,
+            "ci95": [
+              -0.0434,
+              0.0231
+            ]
+          }
+        },
+        "B-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 2,
+              "diff_pp": 1.14,
+              "repaired": 8,
+              "regressed": 6
+            },
+            "29": {
+              "diff_questions": -7,
+              "diff_pp": -4.0,
+              "repaired": 3,
+              "regressed": 10
+            },
+            "43": {
+              "diff_questions": -6,
+              "diff_pp": -3.43,
+              "repaired": 2,
+              "regressed": 8
+            }
+          },
+          "mean_diff_questions": -3.6667,
+          "mean_diff_pp": -2.095,
+          "range_questions": [
+            -7,
+            2
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0192,
+            "ci95": [
+              -0.0501,
+              0.0096
+            ]
+          }
+        },
+        "C-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 9,
+              "regressed": 9
+            },
+            "29": {
+              "diff_questions": -5,
+              "diff_pp": -2.86,
+              "repaired": 4,
+              "regressed": 9
+            },
+            "43": {
+              "diff_questions": -6,
+              "diff_pp": -3.43,
+              "repaired": 1,
+              "regressed": 7
+            }
+          },
+          "mean_diff_questions": -3.6667,
+          "mean_diff_pp": -2.095,
+          "range_questions": [
+            -6,
+            0
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0193,
+            "ci95": [
+              -0.0482,
+              0.0087
+            ]
+          }
+        }
+      },
+      "missing_runs": []
+    },
+    "test": {
+      "split": "test",
+      "n": 400,
+      "runs": {
+        "base": {
+          "passed": 197,
+          "n": 400,
+          "pass_rate": 0.4925
+        },
+        "s17-A": {
+          "passed": 196,
+          "n": 400,
+          "pass_rate": 0.49
+        },
+        "s17-B": {
+          "passed": 198,
+          "n": 400,
+          "pass_rate": 0.495
+        },
+        "s17-C": {
+          "passed": 200,
+          "n": 400,
+          "pass_rate": 0.5
+        },
+        "s29-A": {
+          "passed": 201,
+          "n": 400,
+          "pass_rate": 0.5025
+        },
+        "s29-B": {
+          "passed": 205,
+          "n": 400,
+          "pass_rate": 0.5125
+        },
+        "s29-C": {
+          "passed": 200,
+          "n": 400,
+          "pass_rate": 0.5
+        },
+        "s43-A": {
+          "passed": 202,
+          "n": 400,
+          "pass_rate": 0.505
+        },
+        "s43-B": {
+          "passed": 195,
+          "n": 400,
+          "pass_rate": 0.4875
+        },
+        "s43-C": {
+          "passed": 200,
+          "n": 400,
+          "pass_rate": 0.5
+        }
+      },
+      "comparisons": {
+        "C-A": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 4,
+              "diff_pp": 1.0,
+              "repaired": 11,
+              "regressed": 7
+            },
+            "29": {
+              "diff_questions": -1,
+              "diff_pp": -0.25,
+              "repaired": 16,
+              "regressed": 17
+            },
+            "43": {
+              "diff_questions": -2,
+              "diff_pp": -0.5,
+              "repaired": 14,
+              "regressed": 16
+            }
+          },
+          "mean_diff_questions": 0.3333,
+          "mean_diff_pp": 0.083,
+          "range_questions": [
+            -2,
+            4
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.0008,
+            "ci95": [
+              -0.0144,
+              0.0161
+            ]
+          }
+        },
+        "B-A": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 2,
+              "diff_pp": 0.5,
+              "repaired": 9,
+              "regressed": 7
+            },
+            "29": {
+              "diff_questions": 4,
+              "diff_pp": 1.0,
+              "repaired": 16,
+              "regressed": 12
+            },
+            "43": {
+              "diff_questions": -7,
+              "diff_pp": -1.75,
+              "repaired": 13,
+              "regressed": 20
+            }
+          },
+          "mean_diff_questions": -0.3333,
+          "mean_diff_pp": -0.083,
+          "range_questions": [
+            -7,
+            4
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0008,
+            "ci95": [
+              -0.0144,
+              0.0127
+            ]
+          }
+        },
+        "C-B": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 2,
+              "diff_pp": 0.5,
+              "repaired": 14,
+              "regressed": 12
+            },
+            "29": {
+              "diff_questions": -5,
+              "diff_pp": -1.25,
+              "repaired": 8,
+              "regressed": 13
+            },
+            "43": {
+              "diff_questions": 5,
+              "diff_pp": 1.25,
+              "repaired": 17,
+              "regressed": 12
+            }
+          },
+          "mean_diff_questions": 0.6667,
+          "mean_diff_pp": 0.167,
+          "range_questions": [
+            -5,
+            5
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.0017,
+            "ci95": [
+              -0.0136,
+              0.017
+            ]
+          }
+        },
+        "A-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": -1,
+              "diff_pp": -0.25,
+              "repaired": 11,
+              "regressed": 12
+            },
+            "29": {
+              "diff_questions": 4,
+              "diff_pp": 1.0,
+              "repaired": 16,
+              "regressed": 12
+            },
+            "43": {
+              "diff_questions": 5,
+              "diff_pp": 1.25,
+              "repaired": 17,
+              "regressed": 12
+            }
+          },
+          "mean_diff_questions": 2.6667,
+          "mean_diff_pp": 0.667,
+          "range_questions": [
+            -1,
+            5
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.0069,
+            "ci95": [
+              -0.0127,
+              0.0271
+            ]
+          }
+        },
+        "B-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 1,
+              "diff_pp": 0.25,
+              "repaired": 12,
+              "regressed": 11
+            },
+            "29": {
+              "diff_questions": 8,
+              "diff_pp": 2.0,
+              "repaired": 22,
+              "regressed": 14
+            },
+            "43": {
+              "diff_questions": -2,
+              "diff_pp": -0.5,
+              "repaired": 13,
+              "regressed": 15
+            }
+          },
+          "mean_diff_questions": 2.3333,
+          "mean_diff_pp": 0.583,
+          "range_questions": [
+            -2,
+            8
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.006,
+            "ci95": [
+              -0.0144,
+              0.0263
+            ]
+          }
+        },
+        "C-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 3,
+              "diff_pp": 0.75,
+              "repaired": 19,
+              "regressed": 16
+            },
+            "29": {
+              "diff_questions": 3,
+              "diff_pp": 0.75,
+              "repaired": 17,
+              "regressed": 14
+            },
+            "43": {
+              "diff_questions": 3,
+              "diff_pp": 0.75,
+              "repaired": 13,
+              "regressed": 10
+            }
+          },
+          "mean_diff_questions": 3.0,
+          "mean_diff_pp": 0.75,
+          "range_questions": [
+            3,
+            3
+          ],
+          "all_same_sign": true,
+          "bootstrap_by_family": {
+            "mean": 0.0077,
+            "ci95": [
+              -0.0136,
+              0.0288
+            ]
+          }
+        }
+      },
+      "missing_runs": []
+    },
+    "test_func": {
+      "split": "test_func",
+      "n": 150,
+      "runs": {
+        "base": {
+          "passed": 72,
+          "n": 150,
+          "pass_rate": 0.48
+        },
+        "s17-A": {
+          "passed": 75,
+          "n": 150,
+          "pass_rate": 0.5
+        },
+        "s17-B": {
+          "passed": 68,
+          "n": 150,
+          "pass_rate": 0.4533
+        },
+        "s17-C": {
+          "passed": 76,
+          "n": 150,
+          "pass_rate": 0.5067
+        },
+        "s29-A": {
+          "passed": 72,
+          "n": 150,
+          "pass_rate": 0.48
+        },
+        "s29-B": {
+          "passed": 72,
+          "n": 150,
+          "pass_rate": 0.48
+        },
+        "s29-C": {
+          "passed": 76,
+          "n": 150,
+          "pass_rate": 0.5067
+        },
+        "s43-A": {
+          "passed": 74,
+          "n": 150,
+          "pass_rate": 0.4933
+        },
+        "s43-B": {
+          "passed": 71,
+          "n": 150,
+          "pass_rate": 0.4733
+        },
+        "s43-C": {
+          "passed": 75,
+          "n": 150,
+          "pass_rate": 0.5
+        }
+      },
+      "comparisons": {
+        "C-A": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 1,
+              "diff_pp": 0.67,
+              "repaired": 5,
+              "regressed": 4
+            },
+            "29": {
+              "diff_questions": 4,
+              "diff_pp": 2.67,
+              "repaired": 6,
+              "regressed": 2
+            },
+            "43": {
+              "diff_questions": 1,
+              "diff_pp": 0.67,
+              "repaired": 3,
+              "regressed": 2
+            }
+          },
+          "mean_diff_questions": 2.0,
+          "mean_diff_pp": 1.333,
+          "range_questions": [
+            1,
+            4
+          ],
+          "all_same_sign": true,
+          "bootstrap_by_family": {
+            "mean": 0.0134,
+            "ci95": [
+              -0.0089,
+              0.038
+            ]
+          }
+        },
+        "B-A": {
+          "per_seed": {
+            "17": {
+              "diff_questions": -7,
+              "diff_pp": -4.67,
+              "repaired": 2,
+              "regressed": 9
+            },
+            "29": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 3,
+              "regressed": 3
+            },
+            "43": {
+              "diff_questions": -3,
+              "diff_pp": -2.0,
+              "repaired": 0,
+              "regressed": 3
+            }
+          },
+          "mean_diff_questions": -3.3333,
+          "mean_diff_pp": -2.222,
+          "range_questions": [
+            -7,
+            0
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0224,
+            "ci95": [
+              -0.0425,
+              -0.0045
+            ]
+          }
+        },
+        "C-B": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 8,
+              "diff_pp": 5.33,
+              "repaired": 9,
+              "regressed": 1
+            },
+            "29": {
+              "diff_questions": 4,
+              "diff_pp": 2.67,
+              "repaired": 7,
+              "regressed": 3
+            },
+            "43": {
+              "diff_questions": 4,
+              "diff_pp": 2.67,
+              "repaired": 5,
+              "regressed": 1
+            }
+          },
+          "mean_diff_questions": 5.3333,
+          "mean_diff_pp": 3.556,
+          "range_questions": [
+            4,
+            8
+          ],
+          "all_same_sign": true,
+          "bootstrap_by_family": {
+            "mean": 0.0358,
+            "ci95": [
+              0.0157,
+              0.0582
+            ]
+          }
+        },
+        "A-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 3,
+              "diff_pp": 2.0,
+              "repaired": 7,
+              "regressed": 4
+            },
+            "29": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 4,
+              "regressed": 4
+            },
+            "43": {
+              "diff_questions": 2,
+              "diff_pp": 1.33,
+              "repaired": 5,
+              "regressed": 3
+            }
+          },
+          "mean_diff_questions": 1.6667,
+          "mean_diff_pp": 1.111,
+          "range_questions": [
+            0,
+            3
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.0113,
+            "ci95": [
+              -0.0201,
+              0.0425
+            ]
+          }
+        },
+        "B-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": -4,
+              "diff_pp": -2.67,
+              "repaired": 0,
+              "regressed": 4
+            },
+            "29": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 5,
+              "regressed": 5
+            },
+            "43": {
+              "diff_questions": -1,
+              "diff_pp": -0.67,
+              "repaired": 5,
+              "regressed": 6
+            }
+          },
+          "mean_diff_questions": -1.6667,
+          "mean_diff_pp": -1.111,
+          "range_questions": [
+            -4,
+            0
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0112,
+            "ci95": [
+              -0.0425,
+              0.0179
+            ]
+          }
+        },
+        "C-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 4,
+              "diff_pp": 2.67,
+              "repaired": 7,
+              "regressed": 3
+            },
+            "29": {
+              "diff_questions": 4,
+              "diff_pp": 2.67,
+              "repaired": 7,
+              "regressed": 3
+            },
+            "43": {
+              "diff_questions": 3,
+              "diff_pp": 2.0,
+              "repaired": 6,
+              "regressed": 3
+            }
+          },
+          "mean_diff_questions": 3.6667,
+          "mean_diff_pp": 2.444,
+          "range_questions": [
+            3,
+            4
+          ],
+          "all_same_sign": true,
+          "bootstrap_by_family": {
+            "mean": 0.0247,
+            "ci95": [
+              -0.0045,
+              0.0559
+            ]
+          }
+        }
+      },
+      "missing_runs": []
+    },
+    "lcb": {
+      "split": "lcb",
+      "n": 175,
+      "runs": {
+        "base": {
+          "passed": 41,
+          "n": 175,
+          "pass_rate": 0.2343
+        },
+        "s17-A": {
+          "passed": 45,
+          "n": 175,
+          "pass_rate": 0.2571
+        },
+        "s17-B": {
+          "passed": 40,
+          "n": 175,
+          "pass_rate": 0.2286
+        },
+        "s17-C": {
+          "passed": 44,
+          "n": 175,
+          "pass_rate": 0.2514
+        },
+        "s29-A": {
+          "passed": 42,
+          "n": 175,
+          "pass_rate": 0.24
+        },
+        "s29-B": {
+          "passed": 41,
+          "n": 175,
+          "pass_rate": 0.2343
+        },
+        "s29-C": {
+          "passed": 42,
+          "n": 175,
+          "pass_rate": 0.24
+        },
+        "s43-A": {
+          "passed": 40,
+          "n": 175,
+          "pass_rate": 0.2286
+        },
+        "s43-B": {
+          "passed": 43,
+          "n": 175,
+          "pass_rate": 0.2457
+        },
+        "s43-C": {
+          "passed": 41,
+          "n": 175,
+          "pass_rate": 0.2343
+        }
+      },
+      "comparisons": {
+        "C-A": {
+          "per_seed": {
+            "17": {
+              "diff_questions": -1,
+              "diff_pp": -0.57,
+              "repaired": 1,
+              "regressed": 2
+            },
+            "29": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 2,
+              "regressed": 2
+            },
+            "43": {
+              "diff_questions": 1,
+              "diff_pp": 0.57,
+              "repaired": 1,
+              "regressed": 0
+            }
+          },
+          "mean_diff_questions": 0.0,
+          "mean_diff_pp": 0.0,
+          "range_questions": [
+            -1,
+            1
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.0,
+            "ci95": [
+              -0.0095,
+              0.0095
+            ]
+          }
+        },
+        "B-A": {
+          "per_seed": {
+            "17": {
+              "diff_questions": -5,
+              "diff_pp": -2.86,
+              "repaired": 0,
+              "regressed": 5
+            },
+            "29": {
+              "diff_questions": -1,
+              "diff_pp": -0.57,
+              "repaired": 2,
+              "regressed": 3
+            },
+            "43": {
+              "diff_questions": 3,
+              "diff_pp": 1.71,
+              "repaired": 3,
+              "regressed": 0
+            }
+          },
+          "mean_diff_questions": -1.0,
+          "mean_diff_pp": -0.571,
+          "range_questions": [
+            -5,
+            3
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": -0.0057,
+            "ci95": [
+              -0.0171,
+              0.0057
+            ]
+          }
+        },
+        "C-B": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 4,
+              "diff_pp": 2.29,
+              "repaired": 5,
+              "regressed": 1
+            },
+            "29": {
+              "diff_questions": 1,
+              "diff_pp": 0.57,
+              "repaired": 3,
+              "regressed": 2
+            },
+            "43": {
+              "diff_questions": -2,
+              "diff_pp": -1.14,
+              "repaired": 0,
+              "regressed": 2
+            }
+          },
+          "mean_diff_questions": 1.0,
+          "mean_diff_pp": 0.571,
+          "range_questions": [
+            -2,
+            4
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.0057,
+            "ci95": [
+              -0.0076,
+              0.019
+            ]
+          }
+        },
+        "A-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 4,
+              "diff_pp": 2.29,
+              "repaired": 4,
+              "regressed": 0
+            },
+            "29": {
+              "diff_questions": 1,
+              "diff_pp": 0.57,
+              "repaired": 1,
+              "regressed": 0
+            },
+            "43": {
+              "diff_questions": -1,
+              "diff_pp": -0.57,
+              "repaired": 0,
+              "regressed": 1
+            }
+          },
+          "mean_diff_questions": 1.3333,
+          "mean_diff_pp": 0.762,
+          "range_questions": [
+            -1,
+            4
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.0076,
+            "ci95": [
+              -0.0019,
+              0.019
+            ]
+          }
+        },
+        "B-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": -1,
+              "diff_pp": -0.57,
+              "repaired": 1,
+              "regressed": 2
+            },
+            "29": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 3,
+              "regressed": 3
+            },
+            "43": {
+              "diff_questions": 2,
+              "diff_pp": 1.14,
+              "repaired": 2,
+              "regressed": 0
+            }
+          },
+          "mean_diff_questions": 0.3333,
+          "mean_diff_pp": 0.19,
+          "range_questions": [
+            -1,
+            2
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.0019,
+            "ci95": [
+              -0.0133,
+              0.0171
+            ]
+          }
+        },
+        "C-base": {
+          "per_seed": {
+            "17": {
+              "diff_questions": 3,
+              "diff_pp": 1.71,
+              "repaired": 3,
+              "regressed": 0
+            },
+            "29": {
+              "diff_questions": 1,
+              "diff_pp": 0.57,
+              "repaired": 3,
+              "regressed": 2
+            },
+            "43": {
+              "diff_questions": 0,
+              "diff_pp": 0.0,
+              "repaired": 1,
+              "regressed": 1
+            }
+          },
+          "mean_diff_questions": 1.3333,
+          "mean_diff_pp": 0.762,
+          "range_questions": [
+            0,
+            3
+          ],
+          "all_same_sign": false,
+          "bootstrap_by_family": {
+            "mean": 0.0076,
+            "ci95": [
+              -0.0057,
+              0.021
+            ]
+          }
+        }
+      },
+      "missing_runs": [],
+      "breakdown_by_platform": {
+        "base": {
+          "atcoder": {
+            "passed": 29,
+            "n": 112,
+            "pass_rate": 0.2589
+          },
+          "leetcode": {
+            "passed": 12,
+            "n": 63,
+            "pass_rate": 0.1905
+          }
+        },
+        "s17-A": {
+          "atcoder": {
+            "passed": 31,
+            "n": 112,
+            "pass_rate": 0.2768
+          },
+          "leetcode": {
+            "passed": 14,
+            "n": 63,
+            "pass_rate": 0.2222
+          }
+        },
+        "s17-B": {
+          "atcoder": {
+            "passed": 28,
+            "n": 112,
+            "pass_rate": 0.25
+          },
+          "leetcode": {
+            "passed": 12,
+            "n": 63,
+            "pass_rate": 0.1905
+          }
+        },
+        "s17-C": {
+          "atcoder": {
+            "passed": 30,
+            "n": 112,
+            "pass_rate": 0.2679
+          },
+          "leetcode": {
+            "passed": 14,
+            "n": 63,
+            "pass_rate": 0.2222
+          }
+        },
+        "s29-A": {
+          "atcoder": {
+            "passed": 29,
+            "n": 112,
+            "pass_rate": 0.2589
+          },
+          "leetcode": {
+            "passed": 13,
+            "n": 63,
+            "pass_rate": 0.2063
+          }
+        },
+        "s29-B": {
+          "atcoder": {
+            "passed": 28,
+            "n": 112,
+            "pass_rate": 0.25
+          },
+          "leetcode": {
+            "passed": 13,
+            "n": 63,
+            "pass_rate": 0.2063
+          }
+        },
+        "s29-C": {
+          "atcoder": {
+            "passed": 29,
+            "n": 112,
+            "pass_rate": 0.2589
+          },
+          "leetcode": {
+            "passed": 13,
+            "n": 63,
+            "pass_rate": 0.2063
+          }
+        },
+        "s43-A": {
+          "atcoder": {
+            "passed": 28,
+            "n": 112,
+            "pass_rate": 0.25
+          },
+          "leetcode": {
+            "passed": 12,
+            "n": 63,
+            "pass_rate": 0.1905
+          }
+        },
+        "s43-B": {
+          "atcoder": {
+            "passed": 29,
+            "n": 112,
+            "pass_rate": 0.2589
+          },
+          "leetcode": {
+            "passed": 14,
+            "n": 63,
+            "pass_rate": 0.2222
+          }
+        },
+        "s43-C": {
+          "atcoder": {
+            "passed": 28,
+            "n": 112,
+            "pass_rate": 0.25
+          },
+          "leetcode": {
+            "passed": 13,
+            "n": 63,
+            "pass_rate": 0.2063
+          }
+        }
+      },
+      "breakdown_by_difficulty": {
+        "base": {
+          "easy": {
+            "passed": 34,
+            "n": 43,
+            "pass_rate": 0.7907
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 7,
+            "n": 52,
+            "pass_rate": 0.1346
+          }
+        },
+        "s17-A": {
+          "easy": {
+            "passed": 37,
+            "n": 43,
+            "pass_rate": 0.8605
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 8,
+            "n": 52,
+            "pass_rate": 0.1538
+          }
+        },
+        "s17-B": {
+          "easy": {
+            "passed": 34,
+            "n": 43,
+            "pass_rate": 0.7907
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 6,
+            "n": 52,
+            "pass_rate": 0.1154
+          }
+        },
+        "s17-C": {
+          "easy": {
+            "passed": 36,
+            "n": 43,
+            "pass_rate": 0.8372
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 8,
+            "n": 52,
+            "pass_rate": 0.1538
+          }
+        },
+        "s29-A": {
+          "easy": {
+            "passed": 34,
+            "n": 43,
+            "pass_rate": 0.7907
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 8,
+            "n": 52,
+            "pass_rate": 0.1538
+          }
+        },
+        "s29-B": {
+          "easy": {
+            "passed": 34,
+            "n": 43,
+            "pass_rate": 0.7907
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 7,
+            "n": 52,
+            "pass_rate": 0.1346
+          }
+        },
+        "s29-C": {
+          "easy": {
+            "passed": 32,
+            "n": 43,
+            "pass_rate": 0.7442
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 10,
+            "n": 52,
+            "pass_rate": 0.1923
+          }
+        },
+        "s43-A": {
+          "easy": {
+            "passed": 33,
+            "n": 43,
+            "pass_rate": 0.7674
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 7,
+            "n": 52,
+            "pass_rate": 0.1346
+          }
+        },
+        "s43-B": {
+          "easy": {
+            "passed": 35,
+            "n": 43,
+            "pass_rate": 0.814
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 8,
+            "n": 52,
+            "pass_rate": 0.1538
+          }
+        },
+        "s43-C": {
+          "easy": {
+            "passed": 33,
+            "n": 43,
+            "pass_rate": 0.7674
+          },
+          "hard": {
+            "passed": 0,
+            "n": 80,
+            "pass_rate": 0.0
+          },
+          "medium": {
+            "passed": 8,
+            "n": 52,
+            "pass_rate": 0.1538
+          }
+        }
+      }
+    }
+  }
+}

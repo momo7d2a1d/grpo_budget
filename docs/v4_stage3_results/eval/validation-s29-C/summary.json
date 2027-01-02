@@ -1,0 +1,25 @@
+{
+  "label": "validation-s29-C",
+  "model": "Qwen3.5-4B",
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "adapter_dir": "/root/autodl-tmp/grpo_v4_0101/runs/v4_stage3/v4-s29-C/checkpoints/step-22/adapter",
+  "split": "validation",
+  "n": 175,
+  "passed": 83,
+  "pass_rate": 0.4743,
+  "error_hist": {
+    "passed": 83,
+    "wrong_answer": 57,
+    "truncated": 21,
+    "exception": 10,
+    "timeout": 4
+  },
+  "truncation_rate": 0.12,
+  "gen_seconds": 482.7,
+  "judge_seconds": 110.82,
+  "load_sec": 5.57,
+  "max_new_tokens": 384,
+  "peak_vram_gib": 12.17,
+  "end_to_end_seconds": 606.6,
+  "finished_at": "2027-01-02 13:34:32"
+}

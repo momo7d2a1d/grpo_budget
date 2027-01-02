@@ -24,3 +24,8 @@ runs/eval/
 
 # 4.0 第二阶段运行产物（含逐份生成文本）；汇总另存 docs/v4_stage2_results/
 runs/v4_stage2/
+
+# 4.0 第三/四阶段运行与评测产物（汇总快照另存 docs/v4_stage3_results/）
+runs/v4_stage3/
+runs/v4_stage3_evals/
+final_adapters/

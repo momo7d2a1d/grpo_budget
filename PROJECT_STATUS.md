@@ -1,5 +1,15 @@
 # 项目二进度记录
 
+## 4.0 第三、四阶段完成（2027-01-01 17:13 – 2027-01-02 17:25，RTX 3090 24GB ≈24h）
+
+**第三阶段（A 均匀 / B 固定难度 / C 动态难度 × 3 种子，4B、lr=5e-5、T=100 分钟含 32 题共同起点）与第四阶段（基座+9 adapter × validation/test/test_func/LCB 评测 + 按题族配对 bootstrap）全部完成。主指标 APPS test 400：C−A +0.33 题（+0.08pp），种子 −2/+4/+1 方向不一，CI95 [−0.014,+0.016] 跨零 → 按计划属「证据不足」；跨库 LCB、validation 也无差异；限定发现：函数题预留测试 test_func 上 C > B 显著（+3.56pp CI [+0.016,+0.058]）、B < A 显著（−2.22pp）、C−A 三种子同向 +1/+4/+1 题（+1.33pp，CI 略跨零）。** 详见 [docs/V4_STAGE3_RESULTS.md](docs/V4_STAGE3_RESULTS.md) 与 [docs/v4_stage3_analysis.json](docs/v4_stage3_analysis.json)。
+
+- 训练（9 正式 + 3 共同起点 + 3 短训）：共同起点 32 题×4 答 8 步 31.5–37.7 分钟；正式分支各 22–26 步、有效更新 16–22、峰值显存 10.2–12.3GB；短训因 30 分钟装不下共同起点按计划重定为 T=50 分钟（A 10 步/B 11/C 12 步）；两个 4B 训练进程并行会 OOM，全串行。训练侧 B/C 分支通过率高于 A（重访+难度选择偏置，非泛化）。
+- 评测（基座 + 9 adapter）：基座 4B validation 88/175=50.3%、test 197/400=49.2%、test_func 72/150=48.0%、LCB 41/175=23.4%（截断 63%）。test 三组均值 A 199.7 / B 199.3 / C 200.0；validation 86.0/84.3/84.3（基座 88）；LCB 42.3/41.3/42.3（基座 41）；test_func 73.7/70.3/75.7（基座 72）。
+- 产物：本机 `runs/v4_stage3/`、`runs/v4_stage3_evals/`、`final_adapters/`（已 gitignore）；入库快照 `docs/v4_stage3_results/`（15 训练 manifest + 40 评测 summary）；云端归档 `/root/autodl-tmp/v4-stage4-results.tar.gz`（sha `dc8cd0bb…`，241MB，已拉回 `_scratch/`）；中间检查点留云端。**云主机保持运行未关机**（由用户决定）。
+- 过程踩坑：评测队列 SSH 断线留孤儿占 14.9GB 显存 → 队列脚本加“开跑前清理残留+失败重试 3 次+仍失败停队列”；LCB task_id 非数字排序 bug 修复（`3cce710`）；SSH 保活 10s×9（`ccd5004`）。
+- 未做可选：25/50/75% 时间点 validation 学习曲线（检查点已存）、长度诊断 384→768、README/简历更新。
+
 ## 4.0 第二阶段：上机试跑完成（2027-01-01，RTX 3090 24GB ≈2h04m）
 
 **两款模型预检通过；24/120 题采样、验证集贪心与对照全部跑完：4B 明显更优（验证 50.3% vs 20.6%；120 题每分钟混合组 0.478 vs 0.408；通过率 33.8% vs 11.9%）→ 按计划规则优先带 4B 进主实验。** 详见 [docs/V4_STAGE2_RESULTS.md](docs/V4_STAGE2_RESULTS.md)，汇总快照 `docs/v4_stage2_results/`（逐份样本在本机 `runs/v4_stage2/` 与云端 `runs/v4_stage2/`，归档 `_scratch/v4-stage2-results.tar.gz` sha256 `c20d0430…`）。

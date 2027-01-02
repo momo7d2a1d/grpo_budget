@@ -1,0 +1,24 @@
+{
+  "label": "lcb-s43-B",
+  "model": "Qwen3.5-4B",
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "adapter_dir": "/root/autodl-tmp/grpo_v4_0101/runs/v4_stage3/v4-s43-B/checkpoints/step-26/adapter",
+  "split": "lcb",
+  "n": 175,
+  "passed": 43,
+  "pass_rate": 0.2457,
+  "error_hist": {
+    "truncated": 112,
+    "wrong_answer": 17,
+    "passed": 43,
+    "timeout": 3
+  },
+  "truncation_rate": 0.64,
+  "gen_seconds": 541.0,
+  "judge_seconds": 65.03,
+  "load_sec": 6.41,
+  "max_new_tokens": 384,
+  "peak_vram_gib": 12.16,
+  "end_to_end_seconds": 615.6,
+  "finished_at": "2027-01-02 17:13:14"
+}

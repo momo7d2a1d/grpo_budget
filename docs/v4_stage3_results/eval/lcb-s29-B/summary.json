@@ -1,0 +1,25 @@
+{
+  "label": "lcb-s29-B",
+  "model": "Qwen3.5-4B",
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "adapter_dir": "/root/autodl-tmp/grpo_v4_0101/runs/v4_stage3/v4-s29-B/checkpoints/step-24/adapter",
+  "split": "lcb",
+  "n": 175,
+  "passed": 41,
+  "pass_rate": 0.2343,
+  "error_hist": {
+    "truncated": 108,
+    "wrong_answer": 21,
+    "passed": 41,
+    "timeout": 4,
+    "exception": 1
+  },
+  "truncation_rate": 0.6171,
+  "gen_seconds": 551.97,
+  "judge_seconds": 79.56,
+  "load_sec": 6.13,
+  "max_new_tokens": 384,
+  "peak_vram_gib": 12.16,
+  "end_to_end_seconds": 640.9,
+  "finished_at": "2027-01-02 16:39:56"
+}

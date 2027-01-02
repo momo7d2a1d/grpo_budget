@@ -1,0 +1,25 @@
+{
+  "label": "validation-s43-B",
+  "model": "Qwen3.5-4B",
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "adapter_dir": "/root/autodl-tmp/grpo_v4_0101/runs/v4_stage3/v4-s43-B/checkpoints/step-26/adapter",
+  "split": "validation",
+  "n": 175,
+  "passed": 82,
+  "pass_rate": 0.4686,
+  "error_hist": {
+    "passed": 82,
+    "truncated": 24,
+    "wrong_answer": 54,
+    "exception": 12,
+    "timeout": 3
+  },
+  "truncation_rate": 0.1371,
+  "gen_seconds": 510.59,
+  "judge_seconds": 120.83,
+  "load_sec": 5.94,
+  "max_new_tokens": 384,
+  "peak_vram_gib": 12.17,
+  "end_to_end_seconds": 642.5,
+  "finished_at": "2027-01-02 14:04:53"
+}

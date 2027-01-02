@@ -1,0 +1,24 @@
+{
+  "label": "lcb-base",
+  "model": "Qwen3.5-4B",
+  "model_dir": "/root/autodl-tmp/models/Qwen3.5-4B",
+  "adapter_dir": null,
+  "split": "lcb",
+  "n": 175,
+  "passed": 41,
+  "pass_rate": 0.2343,
+  "error_hist": {
+    "truncated": 111,
+    "wrong_answer": 21,
+    "passed": 41,
+    "timeout": 2
+  },
+  "truncation_rate": 0.6343,
+  "gen_seconds": 418.49,
+  "judge_seconds": 59.07,
+  "load_sec": 4.92,
+  "max_new_tokens": 384,
+  "peak_vram_gib": 12.13,
+  "end_to_end_seconds": 485.3,
+  "finished_at": "2027-01-02 15:44:40"
+}

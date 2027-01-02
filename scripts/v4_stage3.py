@@ -129,7 +129,12 @@ def cmd_eval(args) -> int:
     judge = _make_judge(args)
     prompts = load_prompts(args.split)
     tests = load_apps_tests(args.split)
-    ids = sorted(prompts, key=v4_trainer.task_num)
+
+    def _order_key(tid: str):
+        last = str(tid).rsplit("-", 1)[-1]
+        return (0, int(last), tid) if last.isdigit() else (1, 0, tid)
+
+    ids = sorted(prompts, key=_order_key)
     if set(prompts) != set(tests):
         raise RuntimeError("题面与判题记录题号不一致")
     if args.task_ids_file:
